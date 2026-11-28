@@ -343,6 +343,37 @@ describe.skipIf(gate)("the coding window", () => {
     expect(page.errors).toEqual([]);
   });
 
+  it("follows the transcript until the reader scrolls up, then offers Jump to latest with what came, and keeps an opened row in place", async () => {
+    const page = await openRich();
+    await page.locator(".s-open[data-session='s-long']").click();
+    const log = page.locator("#transcript");
+    const end = () => log.evaluate(e => e.scrollHeight - e.scrollTop - e.clientHeight <= 2);
+    await expect.poll(end).toBe(true);
+    expect(await page.locator(".jump-latest").isHidden()).toBe(true);
+    // Content growing never stops following.
+    await page.evaluate(() => window.__fake.emit("s-long", "assistant.message", { messageId: "x1", content: "More words." }));
+    await expect.poll(() => log.innerText()).toContain("More words.");
+    expect(await end()).toBe(true);
+    // An upward wheel does.
+    await log.hover();
+    await page.mouse.wheel(0, -600);
+    await expect.poll(end).toBe(false);
+    await page.evaluate(() => window.__fake.emit("s-long", "assistant.message", { messageId: "x2", content: "Came while you read." }));
+    const jump = page.getByRole("button", { name: "Jump to latest · 1 new" });
+    await jump.waitFor();
+    expect(await end()).toBe(false);
+    await jump.click();
+    await expect.poll(end).toBe(true);
+    await expect.poll(() => page.locator(".jump-latest").isHidden()).toBe(true);
+    // Opening a row keeps its summary where it was.
+    const row = log.locator("details.activity > summary").first();
+    await row.scrollIntoViewIfNeeded();
+    const before = await row.evaluate(e => e.getBoundingClientRect().top);
+    await row.click();
+    expect(Math.abs(await row.evaluate(e => e.getBoundingClientRect().top) - before)).toBeLessThan(2);
+    expect(page.errors).toEqual([]);
+  });
+
   it("shows archived sessions apart and restores one, pins from the list, and opens the command palette by its key", async () => {
     const page = await open();
     await page.locator("#side-archived").click();

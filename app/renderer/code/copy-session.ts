@@ -20,6 +20,10 @@ export function waitingLine(title: string): string { return `Waiting for you: ${
 export const ANSWER_IT = "Answer";
 export function answerLabel(title: string): string { return `Answer: ${title}`; }
 
+// ───── Following the transcript ─────
+/** The button back to the end while the transcript doesn't follow, with how many rows came meanwhile. */
+export function jumpWords(unseen: number): string { return unseen > 0 ? `Jump to latest · ${unseen.toLocaleString("en-GB")} new` : "Jump to latest"; }
+
 // ───── The working line under a running turn ─────
 /** What the working line says (and a screen reader hears): Copilot's own word for what it is doing, else that it works. */
 export function workingWords(intent: string | undefined): string { return intent?.trim() ? intentLine(intent.trim()) : WORKING; }

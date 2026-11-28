@@ -305,6 +305,15 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
 .edit-lead { margin: 0; font: var(--type-callout); font-weight: 600; overflow-wrap: anywhere; }
 .edit-actions { display: flex; gap: 8px; }
 
+/* "Jump to latest": a capsule held at the transcript's foot while it doesn't follow, centred by layout; it comes and
+   goes by its opacity alone. */
+.jump-latest {
+  position: sticky; bottom: 8px; z-index: 3; display: flex; width: max-content; margin: 8px auto 0; border-radius: var(--r-capsule);
+  background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--control-edge), 0 4px 14px rgba(0, 0, 0, 0.28);
+  transition: opacity var(--t-fade-in) ease-out;
+}
+@starting-style { .jump-latest { opacity: 0; } }
+
 /* The working line under a running turn: one line that keeps its height while the turn runs and takes none after. */
 .working-line { display: flex; align-items: baseline; gap: 6px; max-width: 872px; min-height: calc(28px * var(--text-scale)); margin: 8px auto 0; color: var(--label-2); font: var(--type-callout); font-variant-numeric: tabular-nums; }
 .working-line.idle { min-height: 0; height: 0; margin: 0; overflow: hidden; }

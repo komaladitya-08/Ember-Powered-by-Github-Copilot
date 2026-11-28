@@ -17,12 +17,13 @@ import {
   agentState, agentWork, asksSaid, attachedNames, earlierItems, eventSummary, hookWords, noteWords, notSent, outputLabel, pathTail, problemLead, remedy,
   replySaid, sessionTitle, toolEnd, toolShape, toolTitle, transcriptEmpty,
 } from "./copy";
-import { ANSWER_IT, COPY_REPLY, COPY_REPLY_LABEL, MESSAGE_ACTIONS, agentModel, answerLabel, waitingLine } from "./copy-session";
+import { ANSWER_IT, COPY_REPLY, COPY_REPLY_LABEL, MESSAGE_ACTIONS, agentModel, answerLabel, jumpWords, waitingLine } from "./copy-session";
+import { FOLLOWING, UP_KEYS, atEnd, detach, grew, reattach, type Follow } from "./follow";
 import { FOCUS_DOCK_EVENT } from "./dock";
 import { menuButton } from "./menu";
 import { EDIT_MESSAGE_EVENT, REWIND_AT_EVENT, messageActions, type MessageAction } from "./message-actions";
 import { diffView } from "./diff-view";
-import { copyText, el } from "./dom";
+import { copyText, el, setText } from "./dom";
 import { copyTarget, linkTarget, markdownNodes } from "./markdown-dom";
 import { permissionCard } from "./requests";
 import { shown as shownValue, str, sub } from "./sdk";
@@ -52,11 +53,47 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
   /** The newest top-level row of a running turn: an edit there is drawn open as it lands. */
   let liveKey: string | null = null;
 
-  /** The transcript follows new items while the person hasn't scrolled away from its end (judged at each scroll). */
-  let stick = true;
+  /** Whether the transcript follows what comes (follow.ts): it stops on the reader's intent, never as content grows. */
+  let follow: Follow = FOLLOWING;
+  let rowsSeen = 0;
   /** The person's own messages seen: a new one takes the transcript to its end, wherever it was. */
   const sentSeen = new Set<string>();
-  root.addEventListener("scroll", () => { stick = root.scrollHeight - root.scrollTop - root.clientHeight < 48; }, { passive: true });
+  const jumpBtn = el("button", { type: "button", className: "btn quiet small jump-latest", hidden: true, data: { focus: "jump" } });
+  root.append(jumpBtn);
+  const calm = () => document.documentElement.classList.contains("calm") || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const drawJump = () => {
+    jumpBtn.hidden = follow.following;
+    setText(jumpBtn, jumpWords(follow.unseen));
+  };
+  function jump(): void {
+    follow = reattach(follow);
+    drawJump();
+    root.scrollTo({ top: root.scrollHeight, behavior: calm() ? "auto" : "smooth" });
+  }
+  jumpBtn.addEventListener("click", () => { jump(); root.focus({ preventScroll: true }); });
+  const leave = () => { if (follow.following) { follow = detach(follow); drawJump(); } };
+  root.addEventListener("wheel", e => { if (e.deltaY < 0) leave(); }, { passive: true });
+  root.addEventListener("keydown", e => {
+    const t = e.target as HTMLElement;
+    if (t.closest("textarea, input, select") || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (UP_KEYS.has(e.key)) leave();
+    else if (e.key === "End") { e.preventDefault(); jump(); }
+  });
+  // A drag on the scrollbar (a press beyond the content box) is the reader's own scrolling.
+  root.addEventListener("pointerdown", e => { if (e.target === root && e.offsetX > root.clientWidth) leave(); });
+  root.addEventListener("scroll", () => {
+    if (!follow.following && atEnd(root.scrollHeight, root.scrollTop, root.clientHeight)) { follow = reattach(follow); drawJump(); }
+  }, { passive: true });
+  /** A row the reader opens stays where it was (its summary's top), and the transcript stops following meanwhile. */
+  let anchor: { el: HTMLElement; top: number } | null = null;
+  root.addEventListener("click", e => {
+    const sum = (e.target as HTMLElement).closest("summary");
+    if (sum && root.contains(sum)) anchor = { el: sum, top: sum.getBoundingClientRect().top };
+  }, true);
+  root.addEventListener("keydown", e => {
+    const sum = (e.target as HTMLElement).closest("summary");
+    if (sum && (e.key === "Enter" || e.key === " ")) anchor = { el: sum, top: sum.getBoundingClientRect().top };
+  }, true);
   earlier.addEventListener("click", () => { windowSize += WINDOW; app.draw(); });
   root.addEventListener("click", e => {
     // A link opens in the person's browser through main (CODE_IPC.openLink); the window itself never navigates.
@@ -75,6 +112,12 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
     // Only the person's own opening or closing is kept: a row drawn open fires a toggle too, in the state it was drawn.
     const open = (d as HTMLDetailsElement).open;
     if (String(open) !== d.dataset.drawn) { opened.set(key, open); d.dataset.drawn = String(open); }
+    if (anchor && d.contains(anchor.el)) {
+      const a = anchor;
+      anchor = null;
+      leave();
+      root.scrollTop += a.el.getBoundingClientRect().top - a.top;
+    }
   }, true);
 
   function render(s: CodeState, prev: CodeState | null): void {
@@ -86,7 +129,9 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
       list.replaceChildren();
       sessionId = id;
       windowSize = WINDOW;
-      stick = true;
+      follow = FOLLOWING;
+      rowsSeen = 0;
+      drawJump();
     }
     if (!id || !t) { empty.hidden = !id; catching.hidden = !id; if (id) empty.textContent = ""; return; }
     if (prev && prev.view === s.view && prev.transcripts[id] === t && prev.pending === s.pending && prev.answering === s.answering) return;
@@ -95,13 +140,13 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
     empty.textContent = transcriptEmpty(project);
     empty.hidden = t.items.length > 0;
 
-    let nearEnd = stick;
+    let toEnd = false;
     const focused = document.activeElement as HTMLElement | null;
     const children = new Map<string | undefined, Item[]>();
     for (const i of t.items) { const k = i.owner; const arr = children.get(k); if (arr) arr.push(i); else children.set(k, [i]); }
     const diffs = diffsByTool(t);
     // A message queued from here waits in the queue strip once main has taken it; it shows here when the SDK sends it.
-    for (const i of t.items) if (i.kind === "user" && i.local && !sentSeen.has(i.key)) { sentSeen.add(i.key); nearEnd = true; }
+    for (const i of t.items) if (i.kind === "user" && i.local && !sentSeen.has(i.key)) { sentSeen.add(i.key); toEnd = true; }
     // Hooks show only when one failed (they run around every tool call).
     const top = (children.get(undefined) ?? []).filter(i => !(i.kind === "user" && i.local && i.delivery === "enqueue" && i.messageId && !i.problem) && !(i.kind === "hook" && i.state !== "failed"));
     const from = Math.max(0, top.length - windowSize);
@@ -132,7 +177,17 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
       at++;
     }
     for (const [k, d] of drawn) if (!keep.has(k)) { arming.forget(d.li); d.li.remove(); drawn.delete(k); }
-    if (nearEnd) root.scrollTop = root.scrollHeight;
+    // Followed, the view keeps to the end as content grows; otherwise what came is counted for "Jump to latest".
+    if (toEnd) follow = reattach(follow);
+    if (rowsSeen) follow = grew(follow, top.length - rowsSeen);
+    rowsSeen = top.length;
+    if (follow.following) {
+      root.scrollTop = root.scrollHeight;
+      // A session just opened is drawn before its view is shown (the main area's view switches after this draw): keep
+      // to the end once it has a size too.
+      requestAnimationFrame(() => { if (follow.following) root.scrollTop = root.scrollHeight; });
+    }
+    drawJump();
   }
 
   /** What a new or changed item says: a request as it comes (assertive), a reply once it is whole (polite). */
