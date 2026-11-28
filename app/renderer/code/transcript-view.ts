@@ -17,16 +17,16 @@ import {
   agentState, agentWork, asksSaid, attachedNames, earlierItems, eventSummary, hookWords, noteWords, notSent, outputLabel, pathTail, problemLead, remedy,
   replySaid, sessionTitle, toolEnd, toolShape, toolTitle, transcriptEmpty,
 } from "./copy";
-import { ANSWER_IT, COPY_REPLY, COPY_REPLY_LABEL, MESSAGE_ACTIONS, agentModel, answerLabel, jumpWords, moreLines, waitingLine } from "./copy-session";
+import { ANSWER_IT, COPY_REPLY, COPY_REPLY_LABEL, MESSAGE_ACTIONS, agentModel, answerLabel, jumpWords, moreLines, reviewLabel, turnWords, waitingLine } from "./copy-session";
 import { FOLLOWING, UP_KEYS, atEnd, detach, grew, reattach, type Follow } from "./follow";
 import { FOCUS_DOCK_EVENT } from "./dock";
 import { menuButton } from "./menu";
-import { EDIT_MESSAGE_EVENT, REWIND_AT_EVENT, messageActions, type MessageAction } from "./message-actions";
+import { EDIT_MESSAGE_EVENT, OPEN_TAB_EVENT, REWIND_AT_EVENT, messageActions, type MessageAction } from "./message-actions";
 import { diffView } from "./diff-view";
 import { copyText, el, setText } from "./dom";
 import { streamBlocks } from "./markdown";
 import { copyTarget, linkTarget, markdownNodes } from "./markdown-dom";
-import { diffsByTool, editDiff } from "./turns";
+import { diffsByTool, editDiff, turnSummaries, type TurnSummary } from "./turns";
 import { shown as shownValue, str } from "./sdk";
 import type { CodeState } from "./store";
 import type { Item, RequestItem, ToolItem, UserItem } from "./transcript";
@@ -165,6 +165,7 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
     liveKey = t.busy && top.length ? top[top.length - 1].key : null;
     const keep = new Set<string>();
     let at = 0;
+    const sums = turnSummaries(top.slice(from), t.items, t.busy, diffs);
     for (const row of activityRows(top.slice(from))) {
       keep.add(row.key);
       const sig = rowSig(row, s, children, diffs, id);
@@ -188,6 +189,24 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
       }
       if (list.children[at] !== li) list.insertBefore(li!, list.children[at] ?? null);
       at++;
+      // A finished turn's summary line after its last row (P1-7).
+      const last = row.kind === "group" ? row.items[row.items.length - 1].key : row.item.key;
+      const sum = sums.get(last);
+      if (sum) {
+        const key = `sum:${last}`;
+        keep.add(key);
+        const sumSig = [sum.ms, sum.stopped, sum.changes.files.length, sum.changes.added, sum.changes.removed, sum.endedAt];
+        const had = drawn.get(key);
+        let sli = had?.li;
+        if (!had || !same(had.sig, sumSig)) {
+          const fresh = el("li", { className: "item k-turn", data: { key } }, drawSummary(sum));
+          had?.li.replaceWith(fresh);
+          sli = fresh;
+          drawn.set(key, { sig: sumSig, li: fresh });
+        }
+        if (list.children[at] !== sli) list.insertBefore(sli!, list.children[at] ?? null);
+        at++;
+      }
     }
     for (const [k, d] of drawn) if (!keep.has(k)) { arming.forget(d.li); d.li.remove(); drawn.delete(k); }
     // Followed, the view keeps to the end as content grows; otherwise what came is counted for "Jump to latest".
@@ -201,6 +220,17 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
       requestAnimationFrame(() => { if (follow.following) root.scrollTop = root.scrollHeight; });
     }
     drawJump();
+  }
+
+  /** A finished turn's quiet line: how long it worked (or that it was stopped), what it changed (opening Changes), when. */
+  function drawSummary(sum: TurnSummary): HTMLElement {
+    const clock = sum.endedAt !== null ? new Date(sum.endedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+    const w = turnWords({ ms: sum.ms, stopped: sum.stopped, files: sum.changes.files.length, added: sum.changes.added, removed: sum.changes.removed, counted: sum.changes.counted }, clock);
+    const files = w.files ? el("button", { type: "button", className: "link turn-files", textContent: w.files, attrs: { "aria-label": reviewLabel(sum.changes.files.length) } }) : null;
+    files?.addEventListener("click", () => document.dispatchEvent(new CustomEvent(OPEN_TAB_EVENT, { detail: "changes" })));
+    const parts: (Node | string)[] = [];
+    for (const p of [w.lead, files, w.clock]) if (p) { if (parts.length) parts.push(" · "); parts.push(p); }
+    return el("p", { className: "turn-sum" }, ...parts);
   }
 
   /**

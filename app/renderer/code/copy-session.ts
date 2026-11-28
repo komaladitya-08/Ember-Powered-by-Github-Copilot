@@ -5,6 +5,7 @@
  * opens something, no raw errors). Kept apart from copy.ts so the two grow without treading on each other. Pinned in
  * test/unit/code-session-copy.test.ts.
  */
+import { elapsedWords } from "./activity";
 import { WORKING, intentLine } from "./copy";
 
 // ───── Requests docked in the composer's place ─────
@@ -19,6 +20,14 @@ export const KEYS_WAIT = "Read the request through first: its keys answer once a
 export function waitingLine(title: string): string { return `Waiting for you: ${title}`; }
 export const ANSWER_IT = "Answer";
 export function answerLabel(title: string): string { return `Answer: ${title}`; }
+
+// ───── A finished turn's summary ─────
+/** "Worked for 2 min 5 s", "3 files changed +12 −4" and the time, each part only where it is known. */
+export function turnWords(t: { ms: number | null; stopped: boolean; files: number; added: number; removed: number; counted: boolean }, clock: string): { lead: string; files: string; clock: string } {
+  const span = t.ms !== null ? elapsedWords(t.ms) : "";
+  const lead = t.stopped ? (span ? `Stopped after ${span}` : "Stopped") : span ? `Worked for ${span}` : "";
+  return { lead, files: t.files ? changesCapsule(t.files, t.added, t.removed, t.counted) : "", clock };
+}
 
 // ───── A command's output ─────
 /** The button between a long output's first and last lines, which shows the rest. */

@@ -19,7 +19,7 @@ import { mountCustomise, sectionId } from "./customise";
 import "./customise-sections";
 import { mountDock } from "./dock";
 import { mountLane } from "./lane";
-import { REWIND_AT_EVENT } from "./message-actions";
+import { OPEN_TAB_EVENT, REWIND_AT_EVENT } from "./message-actions";
 import { byId, setText } from "./dom";
 import { mountPalette, primaryKey, slashAction, type PaletteAction } from "./palette";
 import { mountPanel, panelTabs } from "./panel";
@@ -125,6 +125,8 @@ function start(api: EmberCodeApi): void {
     });
   });
   byId("transcript").addEventListener("keydown", e => { if (e.key === "Escape") composer.focus(); });
+  // A turn's "3 files changed" opens the panel on Changes.
+  document.addEventListener(OPEN_TAB_EVENT, e => { const id = (e as CustomEvent<string>).detail; if (typeof id === "string") { panel.select(id); app.draw(); } });
   // A message's "Rewind to here": the panel opens on Changes, whose rewind then opens at that message.
   document.addEventListener(REWIND_AT_EVENT, e => {
     const d = (e as CustomEvent<{ sessionId: string; eventId: string; opened?: boolean }>).detail;

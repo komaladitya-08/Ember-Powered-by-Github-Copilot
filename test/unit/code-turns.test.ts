@@ -7,7 +7,7 @@ import * as copy from "../../app/renderer/code/copy-session";
 import { currentTodo } from "../../app/renderer/code/lane";
 import type { Todo } from "../../app/renderer/code/plan-model";
 import type { Item, ToolItem } from "../../app/renderer/code/transcript";
-import { changesIn, editDiff, lastTurn, spanOf } from "../../app/renderer/code/turns";
+import { changesIn, editDiff, lastTurn, spanOf, turnSummaries } from "../../app/renderer/code/turns";
 
 let n = 0;
 const tool = (o: Partial<ToolItem>): ToolItem => ({ kind: "tool", key: `k${++n}`, toolCallId: `c${n}`, tool: "edit", args: null, output: "", outputCut: false, lastSequence: -1, state: "done", fileEdits: [], ...o });
@@ -39,6 +39,33 @@ describe("what a turn did", () => {
     expect(spanOf([a, b], "2026-11-28T10:00:00Z")).toBe(125_000);
     expect(spanOf([a, b])).toBe(120_000);
     expect(spanOf([tool({})])).toBeNull();
+  });
+});
+
+describe("a finished turn's summary", () => {
+  const user = (text: string, at: string): Item => ({ kind: "user", key: `u${++n}`, text, attachments: [], at });
+  const said = (at: string): Item => ({ kind: "assistant", key: `a${++n}`, messageId: `m${n}`, text: "Done.", streaming: false, at });
+
+  it("follows each finished turn's last item: how long, what it changed, when it ended; not the turn under way", () => {
+    const edit = tool({ args: { path: "/a.ts", old_str: "x", new_str: "y" }, fileEdits: [{ path: "/a.ts", kind: "edit" }], endedAt: "2026-11-28T10:01:00Z" });
+    const r1 = said("2026-11-28T10:02:05Z");
+    const u2 = user("More", "2026-11-28T10:05:00Z");
+    const r2 = said("2026-11-28T10:05:30Z");
+    const top = [user("Go", "2026-11-28T10:00:00Z"), edit, r1, u2, r2];
+    const busy = turnSummaries(top, top, true, new Map());
+    expect([...busy.keys()]).toEqual([r1.key]);
+    expect(busy.get(r1.key)).toMatchObject({ ms: 125_000, stopped: false, changes: { files: ["/a.ts"], added: 1, removed: 1, counted: true } });
+    expect([...turnSummaries(top, top, false, new Map()).keys()]).toEqual([r1.key, r2.key]);
+  });
+
+  it("says a turn was stopped, and a turn that only talked has no files", () => {
+    const top = [user("Go", "2026-11-28T10:00:00Z"), said("2026-11-28T10:00:40Z"), { kind: "note", key: "ab", note: "abort", fields: {} } as Item];
+    expect(turnSummaries(top, top, false, new Map()).get("ab")).toMatchObject({ ms: 40_000, stopped: true, changes: { files: [] } });
+  });
+
+  it("words it", () => {
+    expect(copy.turnWords({ ms: 125_000, stopped: false, files: 3, added: 12, removed: 4, counted: true }, "12:25")).toEqual({ lead: "Worked for 2 min 5 s", files: "3 files changed +12 −4", clock: "12:25" });
+    expect(copy.turnWords({ ms: 40_000, stopped: true, files: 0, added: 0, removed: 0, counted: false }, "")).toEqual({ lead: "Stopped after 40 s", files: "", clock: "" });
   });
 });
 

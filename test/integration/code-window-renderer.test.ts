@@ -405,6 +405,11 @@ describe.skipIf(gate)("the coding window", () => {
     expect(await out.innerText()).toContain("Tests  1 failed | 212 passed (213)");
     await run.getByRole("button", { name: "… 48 more lines" }).click();
     await expect.poll(() => run.locator(".tool-output.console").innerText()).toContain("route-30.test.ts");
+    // Each finished turn ends with its summary; its files open Changes.
+    const sum = log.locator(".turn-sum").first();
+    expect(await sum.innerText()).toMatch(/^Worked for \d+ min( \d+ s)? · 4 files changed \+\d+ −\d+ · \d{1,2}:\d{2}( [AP]M)?$/);
+    await sum.getByRole("button", { name: "Review the 4 changed files in Changes" }).click();
+    await expect.poll(() => page.getByRole("tab", { name: "Changes" }).getAttribute("aria-selected")).toBe("true");
     expect(page.errors).toEqual([]);
   });
 

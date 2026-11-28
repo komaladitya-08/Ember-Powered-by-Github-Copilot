@@ -29,6 +29,8 @@ export interface UserItem extends Base {
   messageId?: string;
   /** The SDK's id of its `user.message` event (what a rewind or a fork names), once the SDK has sent it. */
   eventId?: string;
+  /** When the SDK took it (its event's timestamp): a turn's summary counts from here. */
+  at?: string;
   source?: string;
   agentMode?: string;
   /** Shown at once from the window's own send, before the SDK's `user.message` confirms it. */
@@ -38,7 +40,11 @@ export interface UserItem extends Base {
   /** Sent while a turn ran: queued, or steering it. */
   delivery?: "enqueue" | "immediate";
 }
-export interface AssistantItem extends Base { kind: "assistant"; messageId: string; text: string; streaming: boolean }
+export interface AssistantItem extends Base {
+  kind: "assistant"; messageId: string; text: string; streaming: boolean;
+  /** When it was whole (its `assistant.message`'s timestamp). */
+  at?: string;
+}
 export interface ReasoningItem extends Base { kind: "reasoning"; reasoningId: string; text: string; streaming: boolean }
 
 /** A sub-agent the model started through a tool call (`subagent.*`). */
@@ -316,7 +322,7 @@ export function reduceEvent(t: Transcript, e: CodeSdkEvent): Transcript {
       const names = arr(d, "attachments").map(a => str(a, "displayName") ?? (str(a, "path") ?? str(a, "filePath") ?? "").split(/[\\/]/).pop() ?? str(a, "type") ?? "").filter(Boolean);
       const messageId = str(d, "messageId");
       const confirmed: Omit<UserItem, "key"> = {
-        kind: "user", ...at, text, attachments: names, ...(messageId ? { messageId } : {}), eventId: e.id,
+        kind: "user", ...at, text, attachments: names, ...(messageId ? { messageId } : {}), eventId: e.id, ...(e.timestamp ? { at: e.timestamp } : {}),
         ...(str(d, "source") ? { source: str(d, "source") } : {}), ...(str(d, "agentMode") ? { agentMode: str(d, "agentMode") } : {}),
       };
       // The window's own message, shown as it was sent, is this one: by its id, else the first unconfirmed with these words.
@@ -343,10 +349,11 @@ export function reduceEvent(t: Transcript, e: CodeSdkEvent): Transcript {
     }
     case "assistant.message": {
       const id = str(d, "messageId") ?? key, text = str(d, "content", true) ?? "";
-      if (t.items.some(isAssistant(id))) return { ...t, items: update(t.items, isAssistant(id), r => ({ ...r, text: text || r.text, streaming: false })) };
+      const when = e.timestamp ? { at: e.timestamp } : {};
+      if (t.items.some(isAssistant(id))) return { ...t, items: update(t.items, isAssistant(id), r => ({ ...r, text: text || r.text, streaming: false, ...when })) };
       // A message of tool calls only adds nothing.
       if (!text.trim()) return t;
-      return append(t, { kind: "assistant", key, ...at, messageId: id, text, streaming: false });
+      return append(t, { kind: "assistant", key, ...at, messageId: id, text, streaming: false, ...when });
     }
     case "assistant.reasoning_delta": {
       const id = str(d, "reasoningId"), text = str(d, "deltaContent", true) ?? "";

@@ -239,6 +239,10 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
 .act-icon[data-kind="fetch"] { -webkit-mask-image: var(--kind-fetch); }
 .act-icon[data-kind="agent"] { -webkit-mask-image: var(--kind-agent); }
 .act-icon[data-status] { background: var(--sym-tint); -webkit-mask-image: var(--sym); }
+/* A finished turn's summary: one quiet caption under it ("Worked for 2 min 5 s · 3 files changed +12 −4 · 12:25"). */
+.items > .k-turn { margin-top: -8px; }
+.turn-sum { margin: 0; color: var(--label-3); font: var(--type-footnote); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.turn-sum .turn-files { color: var(--label-2); font-weight: 500; }
 /* A setting that changed: a quiet line across the transcript between turns. */
 .note-sep { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--label-3); font: var(--type-caption); text-align: center; }
 .note-sep::before, .note-sep::after { content: ""; flex: 1 1 24px; height: 1px; background: var(--separator); }

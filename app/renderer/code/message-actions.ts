@@ -13,6 +13,8 @@ import type { UserItem } from "./transcript";
 export const EDIT_MESSAGE_EVENT = "code:edit-message";
 /** Sent by a message's Rewind to here: the Changes tab opens its rewind at that message. */
 export const REWIND_AT_EVENT = "code:rewind-at";
+/** Sent to open the panel on a tab (its id in `detail`): a turn's "3 files changed" opens Changes. */
+export const OPEN_TAB_EVENT = "code:open-tab";
 
 export interface MessageRef { sessionId: string; eventId: string; text: string }
 export type MessageAction = "edit" | "rewind" | "fork" | "copy";
