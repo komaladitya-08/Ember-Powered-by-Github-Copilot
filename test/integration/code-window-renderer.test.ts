@@ -253,6 +253,42 @@ describe.skipIf(gate)("the coding window", () => {
     expect(page.errors).toEqual([]);
   });
 
+  it("walks back through the session's messages with Up, steers with Ctrl+Enter, and stops the turn with Escape in an empty box", async () => {
+    const page = await openRich();
+    await page.locator(".s-open[data-session='s-long']").click();
+    const box = page.locator("#composer-text");
+    await box.click();
+    await box.fill("half a thought");
+    await box.press("ArrowUp");
+    expect(await box.inputValue()).toBe("Make the limit configurable per plan, and document it.");
+    await box.press("ArrowUp");
+    expect(await box.inputValue()).toBe("Add rate limiting to the public API: 100 requests a minute per key, and tell clients when to retry.");
+    // At the oldest, Up stays where it is.
+    await box.press("ArrowUp");
+    expect(await box.inputValue()).toBe("Add rate limiting to the public API: 100 requests a minute per key, and tell clients when to retry.");
+    await box.press("End");
+    await box.press("ArrowDown");
+    await box.press("ArrowDown");
+    expect(await box.inputValue()).toBe("half a thought");
+    // Idle, the one button is Send; there is no Stop.
+    expect(await page.locator("#composer-send").isVisible()).toBe(true);
+    expect(await page.locator("#composer-stop").isVisible()).toBe(false);
+
+    // A busy session: with the box empty the button is Stop, and Escape stops the turn; typed, it is Queue and Steer now.
+    await page.locator(".s-open[data-session='s-review']").click();
+    await expect.poll(() => page.locator("#composer-stop").isVisible()).toBe(true);
+    expect(await page.locator("#composer-send").isVisible()).toBe(false);
+    await box.fill("Use the release notes template");
+    expect(await page.locator("#composer-send").textContent()).toBe("Queue");
+    expect(await page.getByRole("button", { name: "Steer now" }).isVisible()).toBe(true);
+    await box.press("Control+Enter");
+    expect(await calls(page)).toContain("send:s-review:immediate:Use the release notes template");
+    expect(await box.inputValue()).toBe("");
+    await box.press("Escape");
+    expect(await calls(page)).toContain("interrupt:s-review");
+    expect(page.errors).toEqual([]);
+  });
+
   it("shows archived sessions apart and restores one, pins from the list, and opens the command palette by its key", async () => {
     const page = await open();
     await page.locator("#side-archived").click();

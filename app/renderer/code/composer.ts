@@ -17,6 +17,7 @@ import {
   sessionTitle, steeringLine, stopLabel, tooLong, tooManyAttachments, usageShort, usageWords,
 } from "./copy";
 import { busyHint } from "./copy-session";
+import { START_WALK, atEdge, promptHistory, step, type HistoryWalk } from "./history";
 import { byId, el, idPart, setText } from "./dom";
 import { primaryKey } from "./palette";
 import { setDraft, setNote, type CodeState } from "./store";
@@ -63,6 +64,8 @@ export function mountComposer(app: CodeApp): Composer {
   let trigger: Trigger | null = null;
   let asked = 0;
   let editing: string | null = null;
+  /** Where Up and Down stand in the prompt history (typing starts again from the newest). */
+  let walk: HistoryWalk = START_WALK;
 
   const busy = () => {
     if (!sessionId) return false;
@@ -192,6 +195,7 @@ export function mountComposer(app: CodeApp): Composer {
     const sentWith = attachments.slice();
     const delivery = mode ?? (busy() ? "enqueue" : undefined);
     text.value = "";
+    walk = START_WALK;
     attachments = [];
     drawChips();
     closePopup();
@@ -219,6 +223,7 @@ export function mountComposer(app: CodeApp): Composer {
   }
 
   text.addEventListener("input", () => {
+    walk = START_WALK;
     drawButtons();
     saveDraft();
     setText(note, text.value.length > CODE_LIMITS.prompt ? tooLong(text.value.length, CODE_LIMITS.prompt) : app.state.notes[sessionId ?? ""]?.composer ?? "");
@@ -231,6 +236,21 @@ export function mountComposer(app: CodeApp): Composer {
       if (e.key === "Escape") { e.preventDefault(); closePopup(); return; }
     }
     if (e.isComposing) return;
+    // Up at the first line recalls an earlier message of this session; Down at the last walks forward to the draft.
+    if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && sessionId) {
+      const dir = e.key === "ArrowUp" ? "up" : "down";
+      if (!atEdge(text.value, text.selectionStart, text.selectionEnd, dir)) return;
+      const r = step(promptHistory(app.state.transcripts[sessionId]?.items ?? []), walk, dir, text.value);
+      if (!r) return;
+      e.preventDefault();
+      walk = r.walk;
+      text.value = r.text;
+      const at = dir === "up" ? 0 : r.text.length;
+      text.setSelectionRange(at, at);
+      drawButtons();
+      saveDraft();
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); void submit(); return; }
     // Ctrl+Enter (Command+Enter on a Mac) steers the running turn with what is typed; idle, it sends.
     if (e.key === "Enter" && !e.shiftKey && !e.altKey && (mod === "Command" ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) { e.preventDefault(); void submit(busy() ? "immediate" : undefined); return; }
@@ -290,6 +310,7 @@ export function mountComposer(app: CodeApp): Composer {
       text.value = d?.text ?? "";
       attachments = d ? d.attachments.slice() : [];
       editing = null;
+      walk = START_WALK;
       drawChips();
       closePopup();
       if (id) void app.loadCatalog();
