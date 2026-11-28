@@ -31,6 +31,25 @@ const ORDERED = /^( {0,12})(\d{1,9})[.)]\s+(.*)$/;
 const QUOTE = /^ {0,3}>\s?(.*)$/;
 
 /** `text` read as blocks. */
+/**
+ * A reply still streaming, split where its finished blocks end (P1-5 of the front-end study: opencode's block-cached
+ * stream): `done` runs to the last blank line outside a fence that a line with no indent follows (nothing after it can
+ * change how it parses, so its nodes are kept), and `live` is the rest, the only part drawn again as words come.
+ */
+export function streamBlocks(text: string): { done: string; live: string } {
+  const lines = text.split("\n");
+  let fence: string | null = null;
+  let cut = 0, at = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const f = FENCE.exec(line);
+    if (f) { if (!fence) fence = f[1][0]; else if (line.trim().startsWith(fence.repeat(3))) fence = null; }
+    if (!fence && i > 0 && !line.trim() && i + 1 < lines.length && /^\S/.test(lines[i + 1])) cut = at + line.length + 1;
+    at += line.length + 1;
+  }
+  return { done: text.slice(0, cut), live: text.slice(cut) };
+}
+
 export function parseMarkdown(text: string): Block[] {
   const lines = text.slice(0, MD_MAX).replace(/\r\n?/g, "\n").split("\n");
   return blocks(lines, 0);

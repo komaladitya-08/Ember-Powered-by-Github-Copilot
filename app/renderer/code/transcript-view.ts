@@ -24,6 +24,7 @@ import { menuButton } from "./menu";
 import { EDIT_MESSAGE_EVENT, REWIND_AT_EVENT, messageActions, type MessageAction } from "./message-actions";
 import { diffView } from "./diff-view";
 import { copyText, el, setText } from "./dom";
+import { streamBlocks } from "./markdown";
 import { copyTarget, linkTarget, markdownNodes } from "./markdown-dom";
 import { diffsByTool, editDiff } from "./turns";
 import { shown as shownValue, str } from "./sdk";
@@ -55,6 +56,8 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
   /** Rows and nested work a person opened or closed themselves, kept so across redraws (else the row's own default). */
   const opened = new Map<string, boolean>();
   const isOpen = (key: string, auto = false) => opened.get(key) ?? auto;
+  /** Each streaming reply's drawn finished blocks: their source and how many nodes they made. */
+  const streaming = new WeakMap<HTMLElement, { done: string; count: number }>();
   /** The newest top-level row of a running turn: an edit there is drawn open as it lands. */
   let liveKey: string | null = null;
 
@@ -165,7 +168,10 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
       const sig = rowSig(row, s, children, diffs, id);
       const had = drawn.get(row.key);
       let li = had?.li;
-      if (!had || !same(had.sig, sig)) {
+      // A reply still streaming: only its live block is drawn again, in place (P1-5).
+      if (had && !same(had.sig, sig) && row.kind === "item" && row.item.kind === "assistant" && row.item.streaming && streamPatch(had.li, row.item.text)) {
+        had.sig = sig;
+      } else if (!had || !same(had.sig, sig)) {
         const kind = row.kind === "item" ? row.item.kind : row.kind === "group" ? "activity" : row.kind === "event" ? "agent" : row.kind;
         const fresh = el("li", { className: `item k-${kind}`, data: { key: row.key } }, drawRow(row, s, id, children, diffs));
         if (had) {
@@ -193,6 +199,27 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
       requestAnimationFrame(() => { if (follow.following) root.scrollTop = root.scrollHeight; });
     }
     drawJump();
+  }
+
+  /**
+   * Draw a streaming reply's new words in place: the finished blocks since the last draw are added once, and the live
+   * block (with the caret) replaced. False where it can't (a rewrite of what was finished): the row is drawn whole.
+   */
+  function streamPatch(li: HTMLElement, text: string): boolean {
+    const body = li.querySelector<HTMLElement>(".msg.copilot > .md");
+    const st = body ? streaming.get(body) : undefined;
+    if (!body || !st) return false;
+    const { done, live } = streamBlocks(text);
+    if (!done.startsWith(st.done)) return false;
+    while (body.childNodes.length > st.count) body.lastChild!.remove();
+    if (done.length > st.done.length) {
+      const fresh = markdownNodes(done.slice(st.done.length));
+      body.append(...fresh);
+      st.count += fresh.length;
+      st.done = done;
+    }
+    body.append(...markdownNodes(live), el("span", { className: "caret", attrs: { "aria-hidden": "true" } }));
+    return true;
   }
 
   /** What a new or changed item says: a request as it comes (assertive), a reply once it is whole (polite). */
@@ -341,8 +368,14 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
           item.problem ? el("p", { className: "problem-line", textContent: notSent(item.problem) }) : null);
       }
       case "assistant": {
-        const body = el("div", { className: "md" }, ...markdownNodes(item.text, { highlight: !item.streaming }));
-        if (item.streaming) body.append(el("span", { className: "caret", attrs: { "aria-hidden": "true" } }));
+        const body = el("div", { className: "md" });
+        if (item.streaming) {
+          // Streaming: its finished blocks are kept as they are drawn, and only the live one is drawn again (streamPatch).
+          const { done, live } = streamBlocks(item.text);
+          const doneNodes = markdownNodes(done);
+          body.append(...doneNodes, ...markdownNodes(live), el("span", { className: "caret", attrs: { "aria-hidden": "true" } }));
+          streaming.set(body, { done, count: doneNodes.length });
+        } else body.append(...markdownNodes(item.text, { highlight: true }));
         // A whole reply can be copied as written (its markdown), from a row under it.
         const copy = !item.streaming && item.text.trim() ? el("button", { type: "button", className: "btn quiet small msg-copy", textContent: COPY_REPLY, attrs: { "aria-label": COPY_REPLY_LABEL }, data: { focus: "copy-reply" } }) : null;
         copy?.addEventListener("click", () => { void copyText(item.text).then(ok => { if (ok) { copy.textContent = COPIED; setTimeout(() => { copy.textContent = COPY_REPLY; }, 1500); } }); });

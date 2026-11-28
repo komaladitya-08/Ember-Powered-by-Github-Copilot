@@ -384,6 +384,22 @@ describe.skipIf(gate)("the coding window", () => {
     expect(page.errors).toEqual([]);
   });
 
+  it("draws again only the live block of a streaming reply, keeping its finished ones as they were", async () => {
+    const page = await openRich();
+    await page.locator(".s-open[data-session='s-long']").click();
+    await page.locator("#transcript .msg.you").first().waitFor();
+    const emit = (type: string, data: unknown) => page.evaluate(([t, d]) => window.__fake.emit("s-long", t as string, d, { ephemeral: true }), [type, data] as const);
+    await emit("assistant.message_start", { messageId: "st1" });
+    await emit("assistant.message_delta", { messageId: "st1", deltaContent: "The first paragraph is done.\n\nThe second " });
+    const first = page.locator(".msg.copilot.streaming .md-p").first();
+    await expect.poll(() => first.textContent()).toBe("The first paragraph is done.");
+    await first.evaluate(p => { (p as HTMLElement).dataset.mark = "kept"; });
+    await emit("assistant.message_delta", { messageId: "st1", deltaContent: "is growing word by word." });
+    await expect.poll(() => page.locator(".msg.copilot.streaming").innerText()).toContain("is growing word by word.");
+    expect(await first.getAttribute("data-mark")).toBe("kept");
+    expect(page.errors).toEqual([]);
+  });
+
   it("shows archived sessions apart and restores one, pins from the list, and opens the command palette by its key", async () => {
     const page = await open();
     await page.locator("#side-archived").click();
