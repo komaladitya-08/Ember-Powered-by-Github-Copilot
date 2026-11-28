@@ -6,5 +6,18 @@
  * test/unit/code-session-copy.test.ts.
  */
 
+// ───── Requests docked in the composer's place ─────
+/** Which of several waiting requests the dock shows. */
+export function dockCount(n: number, of: number): string { return `${n.toLocaleString("en-GB")} of ${of.toLocaleString("en-GB")}`; }
+export function dockLabel(waiting: number): string { return waiting === 1 ? "Copilot is waiting for you" : `Copilot is waiting for you: ${waiting.toLocaleString("en-GB")} requests`; }
+export const DOCK_PREVIOUS = "Previous request";
+export const DOCK_NEXT = "Next request";
+/** Said when a key that grants came before the card had been in view whole a moment. */
+export const KEYS_WAIT = "Read the request through first: its keys answer once all of it has been in view a moment.";
+/** The transcript's line for a request that waits in the dock, and its button. */
+export function waitingLine(title: string): string { return `Waiting for you: ${title}`; }
+export const ANSWER_IT = "Answer";
+export function answerLabel(title: string): string { return `Answer: ${title}`; }
+
 /** The model a sub-agent ran on, under its row. */
 export function agentModel(model: string): string { return `On ${model}`; }

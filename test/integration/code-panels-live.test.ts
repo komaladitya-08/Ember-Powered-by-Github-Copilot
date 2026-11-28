@@ -292,7 +292,7 @@ describe.skipIf(gate)("the coding window's panels and Customise on the real runt
       // A command no rule covers still asks.
       await page.locator("#composer-text").fill(call("bash", { command: "echo unruled > other.txt", description: "unruled" }));
       await page.locator("#composer-text").press("Enter");
-      const ask = page.locator("#transcript .card.permission:not(.resolved)");
+      const ask = page.locator("#composer-dock .card.permission:not(.resolved)");
       await ask.waitFor({ timeout: 60_000 });
       await ask.scrollIntoViewIfNeeded();
       await page.waitForTimeout(800);

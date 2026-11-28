@@ -17,7 +17,8 @@ import {
   agentState, agentWork, asksSaid, attachedNames, earlierItems, eventSummary, hookWords, noteWords, notSent, outputLabel, pathTail, problemLead, remedy,
   replySaid, sessionTitle, toolEnd, toolShape, toolTitle, transcriptEmpty,
 } from "./copy";
-import { agentModel } from "./copy-session";
+import { ANSWER_IT, agentModel, answerLabel, waitingLine } from "./copy-session";
+import { FOCUS_DOCK_EVENT } from "./dock";
 import { diffView } from "./diff-view";
 import { copyText, el } from "./dom";
 import { copyTarget, linkTarget, markdownNodes } from "./markdown-dom";
@@ -278,7 +279,19 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
           fix ? el("p", { className: "remedy", textContent: fix }) : null,
           item.message ? el("details", { className: "disclose" }, el("summary", { textContent: PROBLEM_DETAILS }), el("pre", { className: "detail", textContent: item.message })) : null);
       }
-      case "request": return requestCard(item, { app, sessionId, arming, pending: s.pending[item.requestId], answering: s.answering[item.requestId] });
+      case "request": {
+        const pending = s.pending[item.requestId];
+        // While it waits, the request is answered in the dock (dock.ts); here a line says so and takes you there.
+        if (!item.done && (pending || !item.by)) {
+          const title = requestTitle(item.request, item.data);
+          const go = el("button", { type: "button", className: "btn quiet small", textContent: ANSWER_IT, disabled: !pending, attrs: { "aria-label": answerLabel(title) }, data: { focus: "answer-it" } });
+          go.addEventListener("click", () => document.dispatchEvent(new CustomEvent(FOCUS_DOCK_EVENT, { detail: item.requestId })));
+          return el("div", { className: "request-link", data: { request: item.requestId } },
+            el("span", { className: "act-mark", data: { status: "waiting" }, attrs: { "aria-hidden": "true" } }),
+            el("span", { className: "request-words", textContent: waitingLine(title) }), go);
+        }
+        return requestCard(item, { app, sessionId, arming, pending, answering: s.answering[item.requestId] });
+      }
       case "event": return el("details", { className: "disclose event" }, el("summary", { textContent: eventSummary(item.type) }), el("pre", { className: "detail", textContent: shownValue(item.data, 8_000) }));
     }
   }
@@ -344,7 +357,7 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
 
   return {
     render,
-    firstOpenRequest: () => list.querySelector<HTMLElement>(".card:not(.resolved)"),
+    firstOpenRequest: () => list.querySelector<HTMLElement>(".request-link"),
   };
 }
 

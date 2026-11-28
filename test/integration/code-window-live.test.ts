@@ -163,7 +163,7 @@ describe.skipIf(gate)("the coding window in the real app", () => {
       await page.locator("#composer-text").fill(call("bash", { command, description: "write a marker" }));
       await page.locator("#composer-text").press("Enter");
       const log = page.locator("#transcript");
-      const card = log.locator(".card.permission");
+      const card = page.locator("#composer-dock .card.permission");
       await card.waitFor({ timeout: 60_000 });
       const choices = await card.locator(".card-actions button").allTextContents();
       expect(choices).toContain("Allow once");
@@ -182,7 +182,7 @@ describe.skipIf(gate)("the coding window in the real app", () => {
       const notes = path.join(work, "notes.txt");
       await page.locator("#composer-text").fill(call("edit", { path: notes, old_str: "first line", new_str: "changed line" }));
       await page.locator("#composer-text").press("Enter");
-      const write = log.locator(".card.permission:not(.resolved)");
+      const write = page.locator("#composer-dock .card.permission:not(.resolved)");
       await write.waitFor({ timeout: 60_000 });
       await expect.poll(() => write.locator(".diff").count(), { timeout: 10_000 }).toBeGreaterThan(0);
       expect(await write.locator(".diff").innerText()).toContain("changed line");

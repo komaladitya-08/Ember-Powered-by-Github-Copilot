@@ -53,6 +53,17 @@ async function open(viewport = { width: 1280, height: 800 }): Promise<Page & { e
   await page.waitForSelector(".s-open", { state: "attached" });
   return page;
 }
+/** The window with the stand-in's long session and the session with three requests waiting (fake-api.js's __fakeRich). */
+async function openRich(viewport = { width: 1280, height: 800 }): Promise<Page & { errors: string[] }> {
+  const page = await browser.newPage({ viewport }) as Page & { errors: string[] };
+  page.errors = [];
+  page.on("pageerror", e => page.errors.push(e.message));
+  await page.addInitScript(() => { (window as unknown as { __fakeRich: boolean }).__fakeRich = true; });
+  await page.addInitScript({ path: FAKE });
+  await page.goto(`http://127.0.0.1:${port}/app/renderer/code/index.html`);
+  await page.waitForSelector(".s-open", { state: "attached" });
+  return page;
+}
 const calls = (p: Page) => p.evaluate(() => window.__fake.calls);
 const focusedText = (p: Page) => p.evaluate(() => document.activeElement?.textContent ?? "");
 
@@ -102,7 +113,8 @@ describe.skipIf(gate)("the coding window", () => {
     await expect.poll(() => page.locator("#composer-meter").getAttribute("aria-valuetext")).toBe("38% of the context used (48,200 of 128,000 tokens)");
 
     // ── The write request: exactly its choices, said assertively, answered by keyboard ──
-    const card = log.locator(".card.permission");
+    const dock = page.locator("#composer-dock");
+    const card = dock.locator(".card.permission");
     await card.waitFor();
     expect(await card.locator(".card-actions button").allTextContents()).toEqual(["Allow once", "Allow for this session", "Don't allow"]);
     expect(await card.locator(".d-add .sr").first().textContent()).toBe("Added: ");
@@ -135,7 +147,7 @@ describe.skipIf(gate)("the coding window", () => {
     expect(await agent.locator(".items.nested .msg.copilot").innerText()).toContain("Two places redirect after sign-in");
 
     // ── The model's question, answered in words ──
-    const question = log.locator(".card[data-kind='user-input']");
+    const question = dock.locator(".card[data-kind='user-input']");
     await question.waitFor();
     expect(await question.locator(":scope > .card-actions button").allTextContents()).toEqual(["Yes, both", "Only the login form"]);
     await question.getByLabel("Your answer").fill("Both, and add a test for each");
@@ -144,7 +156,7 @@ describe.skipIf(gate)("the coding window", () => {
     await expect.poll(() => log.getByText("Answered “Both, and add a test for each”, by you.").count()).toBe(1);
 
     // ── Leaving plan mode: the plan, its actions, the recommended one marked ──
-    const plan = log.locator(".card[data-kind='exit-plan-mode']");
+    const plan = dock.locator(".card[data-kind='exit-plan-mode']");
     await plan.waitFor();
     expect(await plan.locator(".card-plan li").allTextContents()).toEqual(["Read next in the login handler", "Do the same in src/oauth.ts", "Add tests for both, including one that tries another host"]);
     expect(await plan.locator(":scope > .card-actions button").allTextContents()).toEqual(["Leave plan mode only", "Start, step by step (Recommended)", "Start on Autopilot", "Keep planning"]);
@@ -195,6 +207,49 @@ describe.skipIf(gate)("the coding window", () => {
     await expect.poll(() => log.innerText()).toContain("Make sign-in go back to the page people came from");
     expect(await log.innerText()).toContain("And this one after it.");
     expect(await log.locator(".card:not(.resolved)").count()).toBe(0);
+    expect(page.errors).toEqual([]);
+  });
+
+  it("docks waiting requests in the composer's place and answers one by key only once it is armed, and only with a choice offered", async () => {
+    const page = await openRich();
+    await page.locator(".s-open[data-session='s-review']").click();
+    const dock = page.locator("#composer-dock");
+    await expect.poll(() => dock.locator(".dock-count").textContent()).toBe("1 of 3");
+    // The transcript keeps a line for each, which takes you to it.
+    // (The question's event isn't kept, so its line comes after the others, where main replayed it.)
+    expect(await page.locator("#transcript .request-link .request-words").allTextContents()).toEqual(["Waiting for you: Run a command?", "Waiting for you: Use “create_release” from “github”?", "Waiting for you: The changelog has no entry for 1.5.0. Should I write one before tagging?"]);
+    expect(await dock.locator(".card-actions button").evaluateAll(bs => bs.map(b => [b.textContent, (b as HTMLElement).dataset.key ?? ""]))).toEqual([["Allow once", "Y"], ["Allow for this session", "A"], ["Don't allow", "N"]]);
+    // A keycap is drawn beside its button's words, out of its name.
+    expect(await dock.getByRole("button", { name: "Allow once", exact: true }).getAttribute("aria-keyshortcuts")).toBe("Y");
+    await page.getByRole("button", { name: "Answer: Run a command?" }).click();
+    expect(await focusedText(page)).toBe("Run a command?");
+    // A key at once answers nothing (the card hasn't been in view a moment): the request still waits.
+    await page.keyboard.press("y");
+    await page.waitForTimeout(150);
+    expect((await calls(page)).some(c => c.startsWith("respond:"))).toBe(false);
+    await page.waitForTimeout(700);
+    await page.keyboard.press("y");
+    await expect.poll(() => calls(page)).toContain('respond:rperm-1:{"kind":"approve-once"}');
+    // The question next: 1 to 9 pick its options; A isn't one of its choices and does nothing.
+    await expect.poll(() => dock.locator(".dock-count").textContent()).toBe("1 of 2");
+    await page.waitForTimeout(700);
+    await page.keyboard.press("a");
+    await page.waitForTimeout(100);
+    expect((await calls(page)).filter(c => c.startsWith("respond:"))).toHaveLength(1);
+    await page.keyboard.press("2");
+    await expect.poll(() => calls(page)).toContain('respond:rask-1:{"answer":"No, tag as it is","wasFreeform":false}');
+    // The MCP request offers no "for this session": A does nothing, and Escape turns it down at once.
+    await expect.poll(() => dock.locator(".card-title").textContent()).toBe("Use “create_release” from “github”?");
+    expect(await dock.locator(".dock-count").count()).toBe(0);
+    await page.keyboard.press("a");
+    await page.waitForTimeout(100);
+    expect((await calls(page)).filter(c => c.startsWith("respond:"))).toHaveLength(2);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => calls(page)).toContain('respond:rperm-2:{"kind":"reject"}');
+    await expect.poll(() => dock.isHidden()).toBe(true);
+    // Typed into the composer, the same letters are words.
+    await page.locator("#composer-text").fill("yes and no");
+    expect(await page.locator("#composer-text").inputValue()).toBe("yes and no");
     expect(page.errors).toEqual([]);
   });
 

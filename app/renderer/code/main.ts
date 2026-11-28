@@ -17,6 +17,7 @@ import { mountComposer } from "./composer";
 import { CUSTOMISE, GO_TO_REQUEST, NEW_SESSION, PALETTE_ACTIONS, PALETTE_TITLE, SIDEBAR_RESIZE, TAB_NAMES, needsYouBar, paletteHint, paletteTab, pathTail, removeSessionAction, sandboxWords, sessionTitle } from "./copy";
 import { mountCustomise, sectionId } from "./customise";
 import "./customise-sections";
+import { mountDock } from "./dock";
 import { byId, setText } from "./dom";
 import { mountPalette, primaryKey, slashAction, type PaletteAction } from "./palette";
 import { mountPanel, panelTabs } from "./panel";
@@ -55,6 +56,7 @@ function start(api: EmberCodeApi): void {
   const composer = mountComposer(app);
   const panel = mountPanel(app);
   const transcript = mountTranscript(app, byId("transcript"));
+  const dock = mountDock(app);
 
   const newSession = (projectId?: string) => { app.showView({ kind: "start", ...(projectId ? { projectId } : {}) }); app.draw(); startView.focus(); closeDrawer(); };
   const openCustomise = (section = sectionId("Models")) => { app.showView({ kind: "customise", section }); app.draw(); customise.focus(); closeDrawer(); };
@@ -64,6 +66,7 @@ function start(api: EmberCodeApi): void {
   app.add(composer);
   app.add(panel);
   app.add({ render: (s, prev) => transcript.render(s, prev) });
+  app.add(dock);
 
   // ───── The main area: which view is up, the session's header, the needs-you bar ─────
   const views = { session: byId("session-view"), start: byId("start-view"), customise: byId("customise-view"), none: byId("empty-view") };
@@ -110,10 +113,9 @@ function start(api: EmberCodeApi): void {
     if (!first) return;
     void app.openSession(first.sessionId).then(() => {
       app.draw();
-      const card = transcript.firstOpenRequest();
-      if (!card) return;
-      card.scrollIntoView({ block: "nearest" });
-      (card.querySelector<HTMLElement>(".card-actions button:not(:disabled), textarea, input, select") ?? card).focus();
+      // The request waits in the dock, in the composer's place.
+      transcript.firstOpenRequest()?.scrollIntoView({ block: "nearest" });
+      dock.focusFirst();
     });
   });
   byId("transcript").addEventListener("keydown", e => { if (e.key === "Escape") composer.focus(); });

@@ -267,6 +267,26 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
 .card.resolved { padding: 2px 0; background: none; box-shadow: none; }
 .record { display: flex; align-items: center; gap: 8px; color: var(--label-2); font: var(--type-footnote); }
 
+/* A request waiting: a line in the transcript that takes you to it in the dock. */
+.request-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; color: var(--purple-text); font: var(--type-callout); font-weight: 600; }
+.request-link .act-mark { width: 14px; height: 14px; }
+.request-words { min-width: 0; overflow-wrap: anywhere; }
+
+/* The dock: the waiting request in the composer's place, joined to the box below it, scrolling on its own. Still while
+   it waits (it comes and goes without motion). A key's cap is drawn after its button's words, out of its name. */
+.dock { max-height: min(60vh, 520px); overflow: auto; margin-bottom: -6px; border-top-left-radius: var(--r-lg); border-top-right-radius: var(--r-lg); background: var(--surface-1); box-shadow: inset 0 0 0 1.5px var(--control-edge); outline: none; }
+.dock .card { background: none; box-shadow: none; border-radius: 0; }
+.dock-head { display: flex; align-items: center; gap: 6px; padding: 10px 14px 0; }
+.dock-count { flex: 1 1 auto; color: var(--label-2); font: var(--type-footnote); font-weight: 600; font-variant-numeric: tabular-nums; }
+.dock-note { margin: 0; padding: 0 14px 10px; color: var(--label-2); font: var(--type-footnote); }
+.dock button[data-key]::after {
+  content: attr(data-key) / ""; display: inline-block; min-width: 1.4em; margin-left: 8px; padding: 0 4px; border-radius: var(--r-xs); box-sizing: border-box;
+  text-align: center; font: 600 calc(11px * var(--text-scale))/round(calc(16px * var(--text-scale)), 1px) var(--ember-font); color: var(--label-2);
+  background: var(--key-face); box-shadow: var(--key-edge);
+}
+.dock .btn:not(.quiet)[data-key]::after { color: var(--label); }
+.composer:has(> .dock:not([hidden])) #composer-text { border-top-left-radius: 0; border-top-right-radius: 0; }
+
 /* ───── The composer ───── */
 .composer { display: grid; gap: 6px; width: 100%; max-width: 920px; box-sizing: border-box; margin: 0 auto; padding: 8px 24px 12px; }
 .working { margin: 0; color: var(--label-2); font: var(--type-footnote); }
@@ -437,6 +457,9 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
   .meter-fill { background: CanvasText; }
   .tag, .act-tag { border: 1px solid CanvasText; }
   .act-mark { background: CanvasText; }
+  .dock { border: 1px solid CanvasText; }
+  .dock .card { border: 0; }
+  .dock button[data-key]::after { outline: 1px solid CanvasText; outline-offset: -1px; }
   .tab-mark { background: CanvasText; }
   .d-add, .d-del { background: Canvas; }
   .md-link { color: LinkText; }

@@ -11,6 +11,15 @@ describe("the coding session's words", () => {
     expect(copy.agentModel("gpt-5.4-mini")).toBe("On gpt-5.4-mini");
   });
 
+  it("words the dock: which of several, the line in the transcript, and why a key waited", () => {
+    expect(copy.dockCount(1, 3)).toBe("1 of 3");
+    expect(copy.dockLabel(1)).toBe("Copilot is waiting for you");
+    expect(copy.dockLabel(3)).toBe("Copilot is waiting for you: 3 requests");
+    expect(copy.waitingLine("Run a command?")).toBe("Waiting for you: Run a command?");
+    expect(copy.answerLabel("Run a command?")).toBe("Answer: Run a command?");
+    expect(copy.KEYS_WAIT).toBe("Read the request through first: its keys answer once all of it has been in view a moment.");
+  });
+
   it("uses straight apostrophes, curly quotes and no tracked capitals", () => {
     const src = fs.readFileSync("app/renderer/code/copy-session.ts", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(src).not.toMatch(/’/);
