@@ -171,6 +171,17 @@ h3.md-h { font: var(--type-title-2); }
 .md-pre { margin: 0; padding: 10px 12px; overflow: auto; max-height: 480px; font: var(--type-callout); font-family: var(--ember-mono); tab-size: 4; }
 .md-pre:focus-visible, .tool-output:focus-visible, .diff-lines:focus-visible, .card-code:focus-visible, .card-plan:focus-visible, .tabpanel:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
+/* Highlighted code (highlight.ts), in the system colours' text tokens, so light, dark and Increase Contrast reach it;
+   comments in the tertiary label; a code block's added and removed lines tinted behind their sign. */
+.tk-com { color: var(--label-3); }
+.tk-str { color: var(--green-text); }
+.tk-num, .tk-lit { color: var(--yellow); }
+.tk-kw { color: var(--purple-text); }
+.tk-type { color: var(--label); font-weight: 600; }
+.tk-meta { color: var(--label-2); }
+.md-pre .tk-add { display: inline-block; min-width: 100%; background: color-mix(in srgb, var(--green) 16%, transparent); }
+.md-pre .tk-del { display: inline-block; min-width: 100%; background: color-mix(in srgb, var(--red) 16%, transparent); }
+
 /* Folds: the shared chevron, never the browser's triangle. */
 details.disclose > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 24px; color: var(--label-2); font: var(--type-footnote); font-weight: 500; border-radius: var(--r-xs); }
 details.disclose > summary::-webkit-details-marker { display: none; }
@@ -595,5 +606,7 @@ button.capsule:focus-visible, .cap-stop:focus-visible { outline: none; box-shado
   .dock button[data-key]::after { outline: 1px solid CanvasText; outline-offset: -1px; }
   .tab-mark { background: CanvasText; }
   .d-add, .d-del { background: Canvas; }
+  :is(.tk-com, .tk-str, .tk-num, .tk-lit, .tk-kw, .tk-type, .tk-meta) { color: CanvasText; }
+  .md-pre :is(.tk-add, .tk-del) { background: Canvas; }
   .md-link { color: LinkText; }
 }

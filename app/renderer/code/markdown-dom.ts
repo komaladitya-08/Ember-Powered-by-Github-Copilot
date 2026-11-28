@@ -8,6 +8,7 @@
  */
 import { linkKind, parseMarkdown, type Block, type Inline } from "./markdown";
 import { CODE_COPY, codeBlockLabel } from "./copy";
+import { langOf, tokenize, type Token } from "./highlight";
 
 type El = HTMLElement;
 
@@ -56,7 +57,9 @@ function blockNode(b: Block): El {
       return list;
     }
     case "code": {
-      const pre = h("pre", "md-pre", h("code", "", b.s));
+      const code = h("code", "", b.s);
+      if (highlighting && langOf(b.lang)) highlightLater(code, b.s, b.lang);
+      const pre = h("pre", "md-pre", code);
       pre.setAttribute("tabindex", "0");
       pre.setAttribute("aria-label", codeBlockLabel(b.lang));
       const copy = h("button", "btn quiet small md-copy", CODE_COPY);
@@ -69,9 +72,28 @@ function blockNode(b: Block): El {
   }
 }
 
-/** `text` as markdown nodes, ready to append. */
-export function markdownNodes(text: string): El[] {
-  return parseMarkdown(text).map(blockNode);
+/** Whether the blocks being built get their code highlighted (finished text only: never a block still streaming). */
+let highlighting = false;
+
+/** `text` as markdown nodes, ready to append; `highlight` colours its code blocks once the page is idle. */
+export function markdownNodes(text: string, opts: { highlight?: boolean } = {}): El[] {
+  highlighting = !!opts.highlight;
+  try { return parseMarkdown(text).map(blockNode); } finally { highlighting = false; }
+}
+
+/** Spans for `tokens`, each word as text (highlight.ts never returns markup). */
+export function tokenNodes(tokens: readonly Token[]): Node[] {
+  return tokens.map(t => (t.c ? h("span", `tk-${t.c}`, t.s) : document.createTextNode(t.s)));
+}
+
+/**
+ * Colour a code block once the page is idle (off the frame that draws it): its words stay as they were, in spans. A
+ * block redrawn or taken off the page meanwhile is left alone.
+ */
+function highlightLater(code: El, text: string, lang: string): void {
+  const run = () => { if (code.isConnected && code.textContent === text) code.replaceChildren(...tokenNodes(tokenize(text, lang))); };
+  const idle = (globalThis as { requestIdleCallback?: (fn: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+  if (idle) idle(run, { timeout: 500 }); else setTimeout(run, 0);
 }
 
 /** The web address a click on `target` opens (a transcript link's), or null: the window never navigates itself. */

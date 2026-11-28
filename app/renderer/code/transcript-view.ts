@@ -341,7 +341,7 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
           item.problem ? el("p", { className: "problem-line", textContent: notSent(item.problem) }) : null);
       }
       case "assistant": {
-        const body = el("div", { className: "md" }, ...markdownNodes(item.text));
+        const body = el("div", { className: "md" }, ...markdownNodes(item.text, { highlight: !item.streaming }));
         if (item.streaming) body.append(el("span", { className: "caret", attrs: { "aria-hidden": "true" } }));
         // A whole reply can be copied as written (its markdown), from a row under it.
         const copy = !item.streaming && item.text.trim() ? el("button", { type: "button", className: "btn quiet small msg-copy", textContent: COPY_REPLY, attrs: { "aria-label": COPY_REPLY_LABEL }, data: { focus: "copy-reply" } }) : null;
@@ -419,7 +419,7 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
       return box;
     }
     const diff = diffs.get(item.toolCallId) ?? editDiff(item);
-    if (shape === "edit" && diff) { const v = diffView(diff, title, { numbered: diffs.has(item.toolCallId) }); if (createsFile(item)) v.classList.add("created"); box.append(v); }
+    if (shape === "edit" && diff) { const v = diffView(diff, title, { numbered: diffs.has(item.toolCallId), file: item.fileEdits[0]?.path ?? str(item.args, "path") }); if (createsFile(item)) v.classList.add("created"); box.append(v); }
     else if (shape === "edit" && item.fileEdits.length > 1) box.append(el("p", { className: "hint", textContent: item.fileEdits.map(f => pathTail(f.path)).join(", ") }));
     const out = item.output || item.partial || "";
     if (out && (shape === "shell" || item.state !== "done")) {
