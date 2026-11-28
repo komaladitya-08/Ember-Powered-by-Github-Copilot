@@ -9,7 +9,7 @@
  * draws at most once an animation frame, so streamed words are too. Focus inside a redrawn item goes back to the same
  * control. What is said: a new request assertively, a finished reply politely (live.ts).
  */
-import { activityRows, groupLabel, groupWords, lineWords, type Row } from "./activity";
+import { activityRows, agentLine, countParts, createsFile, editCounts, groupLabel, groupWords, lineWords, type Row } from "./activity";
 import type { CodeApp } from "./app";
 import { Arming, requestCard, requestTitle } from "./cards";
 import {
@@ -17,6 +17,7 @@ import {
   agentState, agentWork, asksSaid, attachedNames, earlierItems, eventSummary, hookWords, noteWords, notSent, outputLabel, pathTail, problemLead, remedy,
   replySaid, sessionTitle, toolEnd, toolShape, toolTitle, transcriptEmpty,
 } from "./copy";
+import { agentModel } from "./copy-session";
 import { diffView } from "./diff-view";
 import { copyText, el } from "./dom";
 import { copyTarget, linkTarget, markdownNodes } from "./markdown-dom";
@@ -45,6 +46,8 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
   /** Rows and nested work a person opened or closed themselves, kept so across redraws (else the row's own default). */
   const opened = new Map<string, boolean>();
   const isOpen = (key: string, auto = false) => opened.get(key) ?? auto;
+  /** The newest top-level row of a running turn: an edit there is drawn open as it lands. */
+  let liveKey: string | null = null;
 
   /** The transcript follows new items while the person hasn't scrolled away from its end (judged at each scroll). */
   let stick = true;
@@ -101,6 +104,7 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
     const from = Math.max(0, top.length - windowSize);
     earlier.hidden = from === 0;
     earlier.textContent = earlierItems(from);
+    liveKey = t.busy && top.length ? top[top.length - 1].key : null;
     const keep = new Set<string>();
     let at = 0;
     for (const row of activityRows(top.slice(from))) {
@@ -157,7 +161,7 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
   function rowSig(row: Row, s: CodeState, children: Map<string | undefined, Item[]>, diffs: Map<string, string>, sessionId: string): unknown[] {
     if (row.kind === "item") return sigOf(row.item, s, children, diffs, sessionId);
     if (row.kind === "group") return [opened.get(row.key), ...row.items.flatMap(i => [i, opened.get(i.key)])];
-    return [opened.get(row.key), ...sigOf(row.item, s, children, diffs, sessionId)];
+    return [opened.get(row.key), row.key === liveKey, ...sigOf(row.item, s, children, diffs, sessionId)];
   }
 
   function drawRow(row: Row, s: CodeState, sessionId: string, children: Map<string | undefined, Item[]>, diffs: Map<string, string>): HTMLElement {
@@ -165,8 +169,44 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
       case "item": return drawItem(row.item, s, sessionId, children, diffs);
       case "line": return drawLine(row.item, s, sessionId, children, diffs);
       case "group": return drawGroup(row, s, sessionId, children, diffs);
-      default: return drawTool(row.item, s, sessionId, children, diffs);
+      case "file": return drawFile(row.item, s, sessionId, children, diffs);
+      case "event": return drawAgent(row.item, s, sessionId, children, diffs);
     }
+  }
+
+  /**
+   * An edit as a file row: its name and the non-zero sides of its counts, opening to its diff. It is open while it is the
+   * newest row of a running turn, so a change is seen as it lands, and closed once the turn has moved on (unless the
+   * person opened it themselves).
+   */
+  function drawFile(t: ToolItem, s: CodeState, sessionId: string, children: Map<string | undefined, Item[]>, diffs: Map<string, string>): HTMLElement {
+    const w = lineWords(t);
+    const counts = editCounts(diffs.get(t.toolCallId) ?? editDiff(t));
+    const parts = counts ? countParts(counts) : null;
+    const summary = el("summary", { className: "act-sum", data: { focus: `sum:${t.key}` } },
+      ...mark(stateOf(t)),
+      el("span", { className: "act-verb", textContent: w.verb }), " ", el("span", { className: "act-object file-name", textContent: w.object }),
+      parts && (parts.add || parts.del) ? el("span", { className: "act-counts" },
+        el("span", { className: "sr", textContent: `, ${parts.said}` }),
+        parts.add && !createsFile(t) ? el("span", { className: "c-add", textContent: parts.add, attrs: { "aria-hidden": "true" } }) : null,
+        parts.del ? el("span", { className: "c-del", textContent: parts.del, attrs: { "aria-hidden": "true" } }) : null) : null,
+      w.tag ? el("span", { className: "act-tag", textContent: w.tag }) : null);
+    const d = fold(t.key, isOpen(t.key, t.key === liveKey), "act-line file-row", summary, drawTool(t, s, sessionId, children, diffs, true));
+    d.dataset.shape = "edit";
+    return d;
+  }
+
+  /** A sub-agent as one row: its name, what it was asked, how it went; open, its own work as activity rows. */
+  function drawAgent(t: ToolItem, s: CodeState, sessionId: string, children: Map<string | undefined, Item[]>, diffs: Map<string, string>): HTMLElement {
+    const a = t.agent!;
+    const summary = el("summary", { className: "act-sum", data: { focus: `sum:${t.key}` } },
+      ...mark(a.state === "running" ? "running" : a.state === "failed" ? "failed" : "done"),
+      el("span", { className: "act-verb agent-name", textContent: a.displayName }), " ",
+      el("span", { className: "act-object", textContent: a.description ?? "" }),
+      el("span", { className: "act-rest", textContent: ` · ${agentLine(a)}` }));
+    const d = fold(t.key, isOpen(t.key), "act-line agent-row", summary, drawTool(t, s, sessionId, children, diffs, true));
+    d.dataset.shape = "agent";
+    return d;
   }
 
   /** A `<details>` that keeps the person's own opening across redraws (`data-work`), drawn open or not. */
@@ -258,6 +298,14 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
     }
     if (shape === "fetch") { const url = str(item.args, "url"); if (url) box.append(el("p", { className: "tool-address", textContent: url })); }
     if (item.progress) box.append(el("p", { className: "hint", textContent: item.progress }));
+    if (shape === "agent" && item.agent && bare) {
+      // Its own work as activity rows, as the main agent's: words, folded calls, lines.
+      if (item.agent.model) box.append(el("p", { className: "hint", textContent: agentModel(item.agent.model) }));
+      box.append(el("p", { className: "tool-end", textContent: agentState(item.agent) }));
+      const kids = children.get(item.toolCallId) ?? [];
+      if (kids.length) box.append(el("ol", { className: "items nested" }, ...activityRows(kids).map(r => el("li", { className: `item k-${r.kind === "item" ? r.item.kind : r.kind}`, data: { key: r.key } }, drawRow(r, s, sessionId, children, diffs)))));
+      return box;
+    }
     if (shape === "agent" && item.agent) {
       if (item.agent.description) box.append(el("p", { className: "hint", textContent: item.agent.description }));
       box.append(el("p", { className: "tool-end", textContent: agentState(item.agent) }));
@@ -270,7 +318,7 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
       return box;
     }
     const diff = diffs.get(item.toolCallId) ?? editDiff(item);
-    if (shape === "edit" && diff) box.append(diffView(diff, title, { numbered: diffs.has(item.toolCallId) }));
+    if (shape === "edit" && diff) { const v = diffView(diff, title, { numbered: diffs.has(item.toolCallId) }); if (createsFile(item)) v.classList.add("created"); box.append(v); }
     else if (shape === "edit" && item.fileEdits.length > 1) box.append(el("p", { className: "hint", textContent: item.fileEdits.map(f => pathTail(f.path)).join(", ") }));
     const out = item.output || item.partial || "";
     if (out && (shape === "shell" || item.state !== "done")) {

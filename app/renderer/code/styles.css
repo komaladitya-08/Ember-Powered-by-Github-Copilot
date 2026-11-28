@@ -190,9 +190,10 @@ details.disclose > summary:focus-visible { outline: none; box-shadow: var(--focu
    hangs from a rail 2px in with its content 14px in. The verb is quiet and its object bright; a failure is a symbol and
    words. Rows are as tall as their text, with a 28px target from padding cancelled by margins. */
 details.activity > summary, details.act-line > summary {
-  display: flex; max-width: 100%; box-sizing: border-box; min-height: 28px; margin: -2px 0; padding: 2px 6px 2px 0; gap: 6px;
+  display: flex; align-items: baseline; max-width: 100%; box-sizing: border-box; min-height: 28px; margin: -2px 0; padding: 2px 6px 2px 0; gap: 6px;
   font: var(--type-callout); font-weight: 500; color: var(--label-2);
 }
+details.activity > summary::before, details.act-line > summary::before { align-self: center; }
 .act-verb { flex: none; color: var(--label-2); }
 .act-object { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label); }
 details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--ember-mono); }
@@ -204,6 +205,13 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
 .act-lines { list-style: none; display: grid; gap: 2px; margin: 4px 0 2px 2px; padding: 0 0 0 12px; box-shadow: inset 1px 0 0 var(--separator); }
 .act-item { min-width: 0; }
 .act-item.k-reasoning, .act-item.k-hook { padding: 3px 0; }
+.file-name { font-family: var(--ember-mono); }
+.act-counts { display: inline-flex; flex: none; gap: 6px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.c-add { color: var(--green-text); }
+.c-del { color: var(--red-text); }
+.agent-name { color: var(--label); font-weight: 600; }
+.diff.created .d-add { background: none; }
+.agent-row .items.nested { margin-top: 6px; }
 .tool.bare { padding: 4px 0 8px 16px; border-radius: 0; background: none; box-shadow: none; }
 .tool-meta { display: flex; gap: 6px; margin: 0; }
 

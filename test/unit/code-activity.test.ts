@@ -3,7 +3,7 @@
  * did, an edit is a file row and a sub-agent an event row, and a line's words say what a call did and how it ended.
  */
 import { describe, expect, it } from "vitest";
-import { activityRows, commandLine, endTag, groupLabel, groupWords, lineWords } from "../../app/renderer/code/activity";
+import { activityRows, agentLine, commandLine, countParts, createsFile, editCounts, elapsedWords, endTag, groupLabel, groupWords, lineWords } from "../../app/renderer/code/activity";
 import type { Item, ToolItem } from "../../app/renderer/code/transcript";
 
 let n = 0;
@@ -94,6 +94,26 @@ describe("activity lines", () => {
     expect(endTag({ state: "failed" })).toBe("Failed");
     expect(endTag({ state: "running" })).toBeUndefined();
     expect(lineWords(bash("npm test", { state: "failed", exitCode: 2 })).tag).toBe("Exit 2");
+  });
+
+  it("counts an edit's lines from its diff and shows only the non-zero sides, in signs and words", () => {
+    const c = editCounts("@@ -1,2 +1,3 @@\n a\n-b\n+c\n+d\n")!;
+    expect(c).toEqual({ added: 2, removed: 1 });
+    expect(countParts(c)).toEqual({ add: "+2", del: "−1", said: "2 lines added, 1 line removed" });
+    expect(countParts({ added: 4, removed: 0 })).toEqual({ add: "+4", said: "4 lines added" });
+    expect(editCounts(undefined)).toBeNull();
+    expect(createsFile(tool({ tool: "create" }))).toBe(true);
+    expect(createsFile(tool({ tool: "edit", fileEdits: [{ path: "/a", kind: "create" }] }))).toBe(true);
+    expect(createsFile(tool({ tool: "edit", fileEdits: [{ path: "/a", kind: "edit" }] }))).toBe(false);
+  });
+
+  it("says how a sub-agent went in a few words, and a span of time as a row says it", () => {
+    expect(agentLine({ state: "done", durationMs: 9_400, totalToolCalls: 2 })).toBe("9 s · 2 steps");
+    expect(agentLine({ state: "running" })).toBe("Working…");
+    expect(agentLine({ state: "failed" })).toBe("Failed");
+    expect(elapsedWords(72_000)).toBe("1 min 12 s");
+    expect(elapsedWords(3_780_000)).toBe("1 h 3 min");
+    expect(elapsedWords(120_000)).toBe("2 min");
   });
 
   it("cuts a command to one line for its row", () => {

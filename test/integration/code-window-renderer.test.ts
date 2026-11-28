@@ -127,7 +127,11 @@ describe.skipIf(gate)("the coding window", () => {
     await expect.poll(() => log.locator(".tool.s-edit .diff").count()).toBe(1);
     const agent = log.locator(".tool.s-agent");
     await expect.poll(() => agent.locator(".tool-end").textContent()).toBe("Finished: 1 step in 4 s.");
-    await agent.locator("details.work > summary").click();
+    // The edit is a file row with its counts; the sub-agent one row, which opens on its own work.
+    expect(await log.locator("details.file-row > summary").first().innerText()).toMatch(/Changed\s+src\/login\.ts/);
+    const agentRow = log.locator("details.agent-row > summary");
+    expect(await agentRow.innerText()).toMatch(/Explore\s+Find every other place that redirects after sign-in\s+· 4 s · 1 step/);
+    await agentRow.click();
     expect(await agent.locator(".items.nested .msg.copilot").innerText()).toContain("Two places redirect after sign-in");
 
     // ── The model's question, answered in words ──

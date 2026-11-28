@@ -9,6 +9,7 @@
  * a group's label counts commands and never quotes one; a failure is said in words and a symbol, never colour alone;
  * the person's own command (`userRequested`) is never folded away.
  */
+import { diffRows } from "../shared/diff-rows";
 import { pathTail, toolShape, type ToolShape } from "./copy";
 import type { Item, ToolItem } from "./transcript";
 
@@ -137,6 +138,42 @@ export function groupLabel(tools: readonly ToolItem[], live = false): GroupLabel
   }
   if (used.length) return { verb: live ? "Using" : "Used", object: usedPart, rest: join([readPart && `read ${readPart}`, searchPart]), failed };
   return { verb: live ? "Exploring" : "Explored", object: join([readPart, searchPart]), rest: "", failed };
+}
+
+/** An edit's counts from its diff, and only their non-zero sides as a row shows them ("+3 −1", "+4"). */
+export function editCounts(diff: string | undefined): { added: number; removed: number } | null {
+  if (!diff) return null;
+  const d = diffRows(diff);
+  return { added: d.added, removed: d.removed };
+}
+export function countParts(c: { added: number; removed: number }): { add?: string; del?: string; said: string } {
+  const n = (k: number) => k.toLocaleString("en-GB");
+  const lines = (k: number) => `${n(k)} ${k === 1 ? "line" : "lines"}`;
+  const said = [c.added ? `${lines(c.added)} added` : "", c.removed ? `${lines(c.removed)} removed` : ""].filter(Boolean).join(", ");
+  return { ...(c.added ? { add: `+${n(c.added)}` } : {}), ...(c.removed ? { del: `−${n(c.removed)}` } : {}), said };
+}
+/** Whether an edit made the file (its lines are all new, so they aren't tinted as added). */
+export function createsFile(t: Pick<ToolItem, "tool" | "fileEdits">): boolean {
+  return t.tool.toLowerCase() === "create" || (t.fileEdits.length > 0 && t.fileEdits.every(f => f.kind === "create"));
+}
+
+/** A sub-agent's state as its row says it after its task: how long and how many steps, or how it ended. */
+export function agentLine(a: { state: string; totalToolCalls?: number; durationMs?: number }): string {
+  if (a.state === "running") return "Working…";
+  if (a.state === "failed") return "Failed";
+  if (a.state === "cancelled") return "Cancelled";
+  const parts = [a.durationMs !== undefined ? elapsedWords(a.durationMs) : "", a.totalToolCalls !== undefined ? count(a.totalToolCalls, "step", "steps") : ""].filter(Boolean);
+  return parts.join(" · ") || "Done";
+}
+
+/** A span of time as a row says it: "4 s", "1 min 12 s", "1 h 3 min". */
+export function elapsedWords(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60), r = s % 60;
+  if (m < 60) return r ? `${m} min ${r} s` : `${m} min`;
+  const h = Math.floor(m / 60), rm = m % 60;
+  return rm ? `${h} h ${rm} min` : `${h} h`;
 }
 
 /** A group's whole label as one line (its summary's words, and what a screen reader hears). */
