@@ -10,7 +10,7 @@ import { slashCommands, type SlashCommand } from "./completions";
 import { UNREACHABLE, modeRefused } from "./copy";
 import {
   DEFAULT_UI, EMPTY_STATE, answering, attached, detached, envelope, listed, projectAdded, projectRemoved, requestChanged, rowChanged, sendDone, sent,
-  setCatalog, setNote, setQueue, setUi, show, type CodeState, type MainView, type UiPrefs,
+  setCatalog, setDraft, setNote, setQueue, setUi, show, type CodeState, type MainView, type UiPrefs,
 } from "./store";
 
 /** A view: drawn again with the new state and the one it last drew. */
@@ -159,13 +159,17 @@ export class CodeApp {
     return r.ok;
   }
 
-  /** A copy of a session from its history (a worktree session's copy gets a worktree of its own), then shown. */
-  async fork(id: string): Promise<string | null> {
+  /**
+   * A copy of a session from its history (a worktree session's copy gets a worktree of its own), then shown. With
+   * `toEventId`, only what came before that event (the SDK's boundary is exclusive), and `draft` waits in its box: a
+   * message forked from is there to change and send.
+   */
+  async fork(id: string, toEventId?: string, draft?: string): Promise<string | null> {
     let r: CodeDone<import("../../shared/code").CodeSessionRow>;
-    try { r = await this.api.fork(id); } catch { r = { ok: false, reason: UNREACHABLE }; }
+    try { r = await (toEventId ? this.api.fork(id, { toEventId }) : this.api.fork(id)); } catch { r = { ok: false, reason: UNREACHABLE }; }
     if (!r.ok) { this.set(s => setNote(s, id, "composer", reasonOf(r))); return null; }
     const row = r.value;
-    this.set(s => rowChanged(s, row));
+    this.set(s => (draft ? setDraft(rowChanged(s, row), row.id, { text: draft, attachments: [] }) : rowChanged(s, row)));
     await this.openSession(row.id);
     return row.id;
   }

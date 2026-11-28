@@ -17,15 +17,17 @@ import {
   agentState, agentWork, asksSaid, attachedNames, earlierItems, eventSummary, hookWords, noteWords, notSent, outputLabel, pathTail, problemLead, remedy,
   replySaid, sessionTitle, toolEnd, toolShape, toolTitle, transcriptEmpty,
 } from "./copy";
-import { ANSWER_IT, agentModel, answerLabel, waitingLine } from "./copy-session";
+import { ANSWER_IT, COPY_REPLY, COPY_REPLY_LABEL, MESSAGE_ACTIONS, agentModel, answerLabel, waitingLine } from "./copy-session";
 import { FOCUS_DOCK_EVENT } from "./dock";
+import { menuButton } from "./menu";
+import { EDIT_MESSAGE_EVENT, REWIND_AT_EVENT, messageActions, type MessageAction } from "./message-actions";
 import { diffView } from "./diff-view";
 import { copyText, el } from "./dom";
 import { copyTarget, linkTarget, markdownNodes } from "./markdown-dom";
 import { permissionCard } from "./requests";
 import { shown as shownValue, str, sub } from "./sdk";
 import type { CodeState } from "./store";
-import type { Item, RequestItem, ToolItem, Transcript } from "./transcript";
+import type { Item, RequestItem, ToolItem, Transcript, UserItem } from "./transcript";
 
 /** Top-level items in the page at first, and how many more "Show earlier" adds. */
 export const WINDOW = 150;
@@ -154,8 +156,17 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
       const kids = children.get(item.toolCallId) ?? [];
       return [item, diffs.get(item.toolCallId), opened.get(item.key), ...kids.flatMap((k): unknown[] => (k.kind === "request" ? [k, s.pending[k.requestId], s.answering[k.requestId]] : [k]))];
     }
-    if (item.kind === "user") return [item, sessionId];
+    if (item.kind === "user") return [item, sessionId, !!s.transcripts[sessionId]?.busy || !!s.sessions.byId[sessionId]?.busy];
     return [item];
+  }
+
+  /** One of a sent message's actions: each through the SDK's own methods, by its own view (composer, Changes, app). */
+  function messageAction(id: MessageAction, item: UserItem, sessionId: string): void {
+    const ref = { sessionId, eventId: item.eventId ?? "", text: item.text };
+    if (id === "edit") document.dispatchEvent(new CustomEvent(EDIT_MESSAGE_EVENT, { detail: ref }));
+    else if (id === "rewind") document.dispatchEvent(new CustomEvent(REWIND_AT_EVENT, { detail: ref }));
+    else if (id === "fork") void app.fork(sessionId, item.eventId, item.text);
+    else void copyText(item.text).then(ok => { if (ok) app.onSaid?.("said", COPIED); });
   }
 
   /** What a row's drawing reads: its items, and whether the person opened it or any line in it. */
@@ -250,16 +261,22 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
     switch (item.kind) {
       case "user": {
         const tags = item.delivery === "enqueue" ? QUEUED_TAG : item.delivery === "immediate" ? STEERED_TAG : "";
+        const busy = !!s.transcripts[sessionId]?.busy || !!s.sessions.byId[sessionId]?.busy;
+        // Its actions sit before it in a menu: Edit and resend, Rewind to here, Fork from here, Copy (message-actions.ts).
+        const actions = item.owner ? null : menuButton(MESSAGE_ACTIONS, () => messageActions(item, busy).map(a => ({ id: a.id, label: a.label, disabled: a.disabled, run: () => messageAction(a.id, item, sessionId) })), { className: "msg-menu", focus: "msg-menu" });
         return el("div", { className: "msg you" },
           el("p", { className: "who", textContent: YOU }, tags ? el("span", { className: "tag quiet", textContent: tags }) : null),
-          el("div", { className: "bubble", textContent: item.text }),
+          el("div", { className: "you-row" }, actions, el("div", { className: "bubble", textContent: item.text })),
           item.attachments.length ? el("p", { className: "hint", textContent: attachedNames(item.attachments) }) : null,
           item.problem ? el("p", { className: "problem-line", textContent: notSent(item.problem) }) : null);
       }
       case "assistant": {
         const body = el("div", { className: "md" }, ...markdownNodes(item.text));
         if (item.streaming) body.append(el("span", { className: "caret", attrs: { "aria-hidden": "true" } }));
-        return el("div", { className: `msg copilot${item.streaming ? " streaming" : ""}` }, el("p", { className: "who", textContent: COPILOT }), body);
+        // A whole reply can be copied as written (its markdown), from a row under it.
+        const copy = !item.streaming && item.text.trim() ? el("button", { type: "button", className: "btn quiet small msg-copy", textContent: COPY_REPLY, attrs: { "aria-label": COPY_REPLY_LABEL }, data: { focus: "copy-reply" } }) : null;
+        copy?.addEventListener("click", () => { void copyText(item.text).then(ok => { if (ok) { copy.textContent = COPIED; setTimeout(() => { copy.textContent = COPY_REPLY; }, 1500); } }); });
+        return el("div", { className: `msg copilot${item.streaming ? " streaming" : ""}` }, el("p", { className: "who", textContent: COPILOT }), body, copy ? el("div", { className: "msg-actions" }, copy) : null);
       }
       case "reasoning": {
         const d = el("details", { className: "disclose reasoning" }, el("summary", { textContent: item.streaming ? THINKING : REASONING }), el("p", { className: "reasoning-text", textContent: item.text }));

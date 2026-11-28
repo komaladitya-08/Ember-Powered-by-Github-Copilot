@@ -24,6 +24,7 @@ body.no-api .no-api-words { display: block; margin: 24px; color: var(--label-2);
   --icon-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6.5 6.5 11 11M17.5 6.5l-11 11'/%3E%3C/svg%3E");
   --icon-updown: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 9.5 4-4 4 4M8 14.5l4 4 4-4'/%3E%3C/svg%3E");
   --icon-flame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.5c.7 3.3 3 4.6 4.5 6.8 1.4 2 2 4.1 1.5 6.3-.8 3.3-3.4 5.4-6 5.4s-5.3-2-6-5.2c-.5-2.2.3-4.3 1.6-5.9.3 1.5 1 2.5 2.2 3-.4-3.9 1.1-7.5 2.2-10.4z'/%3E%3C/svg%3E");
+  --icon-more: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='5.5' cy='12' r='1.9'/%3E%3Ccircle cx='12' cy='12' r='1.9'/%3E%3Ccircle cx='18.5' cy='12' r='1.9'/%3E%3C/svg%3E");
   --icon-clip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m20 11.5-7.6 7.6a5 5 0 0 1-7.1-7.1l7.9-7.9a3.4 3.4 0 0 1 4.8 4.8l-7.9 7.9a1.7 1.7 0 0 1-2.4-2.4l7.3-7.3'/%3E%3C/svg%3E");
 }
 
@@ -268,6 +269,42 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
 .card.resolved { padding: 2px 0; background: none; box-shadow: none; }
 .record { display: flex; align-items: center; gap: 8px; color: var(--label-2); font: var(--type-footnote); }
 
+/* A message's actions: a reply's Copy under it (shown on the latest reply, and on another while the pointer or the
+   focus is on it, always in the tab order); a sent message's "…" menu before it. */
+.msg-actions { display: flex; gap: 6px; margin-top: 6px; opacity: 0; }
+.items > .k-assistant:not(:has(~ .k-assistant)) .msg-actions, .msg.copilot:focus-within .msg-actions { opacity: 1; }
+@media (hover: hover) { .msg.copilot:hover .msg-actions { opacity: 1; } }
+.you-row { display: flex; align-items: flex-start; justify-content: flex-end; gap: 6px; min-width: 0; }
+.msg-menu .menu-btn { opacity: 0; }
+.msg.you:focus-within .msg-menu .menu-btn, .msg-menu .menu-btn[aria-expanded="true"] { opacity: 1; }
+@media (hover: hover) { .msg.you:hover .msg-menu .menu-btn { opacity: 1; } }
+
+/* Menus (menu.ts): under their button, 4px off it, opaque, still. */
+.menu-wrap { position: relative; display: inline-flex; flex: none; }
+.menu-btn {
+  all: unset; box-sizing: border-box; cursor: pointer; display: inline-grid; place-items: center;
+  width: calc(28px * var(--text-scale)); height: calc(28px * var(--text-scale)); border-radius: var(--r-sm);
+}
+.menu-btn::before { content: ""; width: 16px; height: 16px; background: var(--label-2); -webkit-mask: var(--icon-more) center / contain no-repeat; }
+@media (hover: hover) { .menu-btn:hover { background: var(--wash-10); } }
+.menu-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.menu {
+  position: fixed; z-index: 8; display: grid; align-content: start; min-width: 200px; overflow: auto; padding: 4px; border-radius: var(--r-md);
+  background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--control-edge), 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.menu-item {
+  all: unset; box-sizing: border-box; cursor: pointer; min-height: calc(28px * var(--text-scale)); padding: 4px 10px; border-radius: var(--r-xs);
+  font: var(--type-callout); white-space: nowrap; color: var(--label);
+}
+@media (hover: hover) { .menu-item:hover { background: var(--wash-10); } }
+.menu-item:focus-visible { outline: none; background: var(--wash-14); box-shadow: inset 2px 0 0 var(--accent); }
+.menu-item:disabled { opacity: 0.4; cursor: default; }
+
+/* Editing a message already sent: what sending will do, above the box. */
+.edit-banner { display: grid; gap: 4px; padding: 8px 12px; border-radius: var(--r-md); background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--separator); }
+.edit-lead { margin: 0; font: var(--type-callout); font-weight: 600; overflow-wrap: anywhere; }
+.edit-actions { display: flex; gap: 8px; }
+
 /* The working line under a running turn: one line that keeps its height while the turn runs and takes none after. */
 .working-line { display: flex; align-items: baseline; gap: 6px; max-width: 872px; min-height: calc(28px * var(--text-scale)); margin: 8px auto 0; color: var(--label-2); font: var(--type-callout); font-variant-numeric: tabular-nums; }
 .working-line.idle { min-height: 0; height: 0; margin: 0; overflow: hidden; }
@@ -472,7 +509,9 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
   .edge { background: CanvasText; }
   .p-ask { border: 1px solid CanvasText; }
   #side-search, .compose-box, .picker select, .q-edit, .chip { border: 1px solid ButtonText; }
-  .icon-btn::before { background: ButtonText; }
+  .icon-btn::before, .menu-btn::before { background: ButtonText; }
+  .menu, .edit-banner { border: 1px solid CanvasText; }
+  .menu-item:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
   .compose-box:has(#composer-text:focus-visible) { outline: 2px solid Highlight; }
   .card :is(textarea, input[type="text"], input[type="number"], input[type="email"], input[type="url"], input[type="date"], select),
   .start-form :is(input[type="text"], select) { border: 1px solid ButtonText; }

@@ -20,6 +20,7 @@ import {
 import { PANEL_NO_SESSION, TAB_NAMES, UNREACHABLE } from "./copy";
 import * as W from "./copy-changes";
 import { el, idPart } from "./dom";
+import { REWIND_AT_EVENT } from "./message-actions";
 import type { PanelContext, PanelInstance, PanelTab } from "./panel";
 import { arrowsBetween, redraw, section, segmented, settle } from "./panel-kit";
 import type { CodeState } from "./store";
@@ -152,7 +153,28 @@ function mountChanges(host: HTMLElement, ctx: PanelContext): PanelInstance {
     if (rewindAt && list && !list.points.some(p => p.eventId === rewindAt!.point.eventId)) rewindAt = null;
     drawRewind();
     againIfBusy(list?.unavailable === "session-busy");
+    openAsked();
   }
+
+  /** A message's "Rewind to here" in the transcript: this tab's rewind opens at it once the points are read. */
+  let askedAt: { sessionId: string; eventId: string } | null = null;
+  function openAsked(): void {
+    const v = valueOf(points);
+    if (!askedAt || askedAt.sessionId !== sid || !v) return;
+    const p = v.points.find(x => x.eventId === askedAt!.eventId);
+    askedAt = null;
+    if (!p) return;
+    if (rewindAt?.point.eventId !== p.eventId) void openRewind(p);
+    rewindHost.querySelector<HTMLElement>(".rw-confirm")?.scrollIntoView({ block: "nearest" });
+  }
+  const onRewindAt = (e: Event) => {
+    const d = (e as CustomEvent<{ sessionId: string; eventId: string; opened?: boolean }>).detail;
+    // The window opens this tab first, then tells it again (`opened`), so the tab is there to hear it.
+    if (!d?.eventId || !d.opened) return;
+    askedAt = { sessionId: d.sessionId, eventId: d.eventId };
+    if (points.state === "ok" && d.sessionId === sid) openAsked();
+  };
+  document.addEventListener(REWIND_AT_EVENT, onRewindAt);
 
   // ───── The summary line and its notes ─────
   function drawSummary(): void {
@@ -566,6 +588,6 @@ function mountChanges(host: HTMLElement, ctx: PanelContext): PanelInstance {
       }
       if (nowBusy !== wasBusy) { wasBusy = nowBusy; drawReview(); if (rewindAt) drawRewind(); }
     },
-    dispose() { stopWatching(); fileSettle.cancel(); if (busyRetry) clearTimeout(busyRetry); busyRetry = null; },
+    dispose() { document.removeEventListener(REWIND_AT_EVENT, onRewindAt); stopWatching(); fileSettle.cancel(); if (busyRetry) clearTimeout(busyRetry); busyRetry = null; },
   };
 }

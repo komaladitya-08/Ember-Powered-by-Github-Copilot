@@ -18,6 +18,7 @@ import { CUSTOMISE, GO_TO_REQUEST, NEW_SESSION, PALETTE_ACTIONS, PALETTE_TITLE, 
 import { mountCustomise, sectionId } from "./customise";
 import "./customise-sections";
 import { mountDock } from "./dock";
+import { REWIND_AT_EVENT } from "./message-actions";
 import { byId, setText } from "./dom";
 import { mountPalette, primaryKey, slashAction, type PaletteAction } from "./palette";
 import { mountPanel, panelTabs } from "./panel";
@@ -122,6 +123,14 @@ function start(api: EmberCodeApi): void {
     });
   });
   byId("transcript").addEventListener("keydown", e => { if (e.key === "Escape") composer.focus(); });
+  // A message's "Rewind to here": the panel opens on Changes, whose rewind then opens at that message.
+  document.addEventListener(REWIND_AT_EVENT, e => {
+    const d = (e as CustomEvent<{ sessionId: string; eventId: string; opened?: boolean }>).detail;
+    if (!d || d.opened) return;
+    panel.select("changes");
+    app.draw();
+    document.dispatchEvent(new CustomEvent(REWIND_AT_EVENT, { detail: { ...d, opened: true } }));
+  });
   // The window coming back to the front with a session shown is a look at it; going behind, the next one marks again.
   window.addEventListener("focus", () => { const v = app.state.view; if (v.kind === "session") app.markRead(v.id); });
   window.addEventListener("blur", () => app.unmarkRead());

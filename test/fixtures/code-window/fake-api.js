@@ -567,7 +567,19 @@
     },
     async setAgentMode(id, mode) { calls.push(`agentMode:${id}:${mode}`); setRow(id, { agentMode: mode }); return { ok: true, value: { mode } }; },
     async update(id, change) { calls.push(`update:${id}:${JSON.stringify(change)}`); setRow(id, change); return { ok: true, value: sessions.get(id) }; },
-    async fork(id) { calls.push(`fork:${id}`); return { ok: false, reason: "Not in this test." }; },
+    // The SDK's fork: a new session with the source's kept events before `toEventId` (exclusive), or all of them.
+    async fork(id, o) {
+      calls.push(`fork:${id}${o?.toEventId ? `:${o.toEventId}` : ""}`);
+      const src = log(id);
+      const at = o?.toEventId ? src.kept.findIndex(e => e.event.id === o.toEventId) : src.kept.length;
+      if (at < 0) return { ok: false, reason: "That point of the session isn't there any more." };
+      const fid = `s-fork-${sessions.size}`;
+      const was = sessions.get(id);
+      sessions.set(fid, { ...was, id: fid, name: `${was.name} (fork)`, busy: false, pending: 0, unread: 0, pinned: false, parentId: id, createdAt: now, updatedAt: now });
+      const l = log(fid);
+      for (const e of src.kept.slice(0, at)) { l.seq++; l.kept.push({ sessionId: fid, seq: l.seq, event: e.event }); }
+      return { ok: true, value: sessions.get(fid) };
+    },
     async remove(id) { calls.push(`remove:${id}`); return { ok: true }; },
     async pickAttachments(id) { calls.push(`pick:${id}`); return { ok: true, value: [{ type: "file", path: "/home/me/work/app/src/oauth.ts", displayName: "oauth.ts" }] }; },
     async rpc(c) {

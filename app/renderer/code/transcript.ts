@@ -27,6 +27,8 @@ export interface UserItem extends Base {
   /** The attachments' names as shown (never paths to act on). */
   attachments: string[];
   messageId?: string;
+  /** The SDK's id of its `user.message` event (what a rewind or a fork names), once the SDK has sent it. */
+  eventId?: string;
   source?: string;
   agentMode?: string;
   /** Shown at once from the window's own send, before the SDK's `user.message` confirms it. */
@@ -314,7 +316,7 @@ export function reduceEvent(t: Transcript, e: CodeSdkEvent): Transcript {
       const names = arr(d, "attachments").map(a => str(a, "displayName") ?? (str(a, "path") ?? str(a, "filePath") ?? "").split(/[\\/]/).pop() ?? str(a, "type") ?? "").filter(Boolean);
       const messageId = str(d, "messageId");
       const confirmed: Omit<UserItem, "key"> = {
-        kind: "user", ...at, text, attachments: names, ...(messageId ? { messageId } : {}),
+        kind: "user", ...at, text, attachments: names, ...(messageId ? { messageId } : {}), eventId: e.id,
         ...(str(d, "source") ? { source: str(d, "source") } : {}), ...(str(d, "agentMode") ? { agentMode: str(d, "agentMode") } : {}),
       };
       // The window's own message, shown as it was sent, is this one: by its id, else the first unconfirmed with these words.

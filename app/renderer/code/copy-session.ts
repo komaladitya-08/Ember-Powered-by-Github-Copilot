@@ -26,6 +26,29 @@ export function workingWords(intent: string | undefined): string { return intent
 /** The key that stops the turn, named on the working line (Escape in the empty message box). */
 export const ESC_STOPS = "Esc stops";
 
+// ───── Message actions ─────
+export const COPY_REPLY = "Copy";
+export const COPY_REPLY_LABEL = "Copy the reply";
+export const MESSAGE_ACTIONS = "Actions for your message";
+export const EDIT_RESEND = "Edit and resend…";
+export const REWIND_HERE = "Rewind to here…";
+export const FORK_HERE = "Fork from here";
+export const COPY_MESSAGE = "Copy";
+/** The composer's line while it edits a message already sent. */
+export const EDITING_LEAD = "Editing a message you sent. Sending goes back to before it, then sends this in its place.";
+export const RESTORE_FILES = "Also put the files back as they were before it";
+export function restoreFilesHint(paths: readonly string[]): string {
+  if (!paths.length) return "No file changed since then.";
+  const shown = paths.slice(0, 3).join(", ");
+  return `${paths.length.toLocaleString("en-GB")} ${paths.length === 1 ? "file" : "files"}: ${shown}${paths.length > 3 ? ", …" : ""}`;
+}
+export const NO_RESTORE = "Its files can't be put back, so only the conversation goes back.";
+export const CHECKING_RESTORE = "Checking what would be put back…";
+export const CANCEL_EDIT = "Cancel editing";
+export const EDIT_BUSY = "Copilot is still working. Stop the turn first, then send it again.";
+export const EDIT_GONE = "That message can't be gone back to any more. Your words are still in the box.";
+export function editFailed(reason: string): string { return `It couldn't go back to before that message: ${reason}`; }
+
 // ───── The composer ─────
 /** What the box's keys do while a turn runs (its button's and the box's description), with the modifier this page holds. */
 export function busyHint(mod: "Command" | "Ctrl"): string {

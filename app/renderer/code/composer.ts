@@ -14,9 +14,11 @@ import {
   ATTACH, CONTEXT_LABEL, DEFAULT_EFFORT, DEFAULT_MODEL, DROP_ONLY_IMAGES, MESSAGE_LABEL, MESSAGE_PLACEHOLDER, PASTED_IMAGE, PICK_AGENT_MODE,
   PICK_EFFORT, PICK_MODEL, PICK_PERMISSIONS, QUEUE, QUEUE_CANCEL, QUEUE_EDIT, QUEUE_REMOVE, QUEUE_SAVE, QUEUE_SEND_NOW, SEND, SEND_HINT, STEER, STOP,
   SUGGESTIONS, agentModeName, blobTooBig, effortName, lastCallWords, permissionModeName, queueItemLabel, queueTitle, removeAttachment,
-  sessionTitle, steeringLine, stopLabel, tooLong, tooManyAttachments, usageShort, usageWords,
+  UNREACHABLE, pathTail, sessionTitle, steeringLine, stopLabel, tooLong, tooManyAttachments, usageShort, usageWords,
 } from "./copy";
-import { busyHint } from "./copy-session";
+import { CANCEL_EDIT, CHECKING_RESTORE, EDITING_LEAD, EDIT_BUSY, EDIT_GONE, NO_RESTORE, RESTORE_FILES, busyHint, editFailed, restoreFilesHint } from "./copy-session";
+import { historyChanged, previewFrom, rewindPointsFrom, rewindResultFrom, wantRebuild } from "./changes-model";
+import { EDIT_MESSAGE_EVENT, resendMode, type MessageRef } from "./message-actions";
 import { START_WALK, atEdge, promptHistory, step, type HistoryWalk } from "./history";
 import { byId, el, idPart, setText } from "./dom";
 import { primaryKey } from "./palette";
@@ -184,6 +186,55 @@ export function mountComposer(app: CodeApp): Composer {
     drawPopup();
   }
 
+  // ───── Editing a message already sent ─────
+  const editBox = byId("composer-edit");
+  let resend: { sessionId: string; eventId: string; wantFiles: boolean; canFiles: boolean | null; files: string[]; gone: boolean } | null = null;
+  function endResend(): void { resend = null; editBox.hidden = true; editBox.replaceChildren(); }
+  function drawResend(): void {
+    if (!resend) { endResend(); return; }
+    const r = resend;
+    const box = el("input", { type: "checkbox", id: "composer-edit-files", checked: r.wantFiles && r.canFiles === true, disabled: r.canFiles !== true });
+    box.addEventListener("change", () => { r.wantFiles = box.checked; });
+    const hintWords = r.gone ? EDIT_GONE : r.canFiles === null ? CHECKING_RESTORE : r.canFiles ? restoreFilesHint(r.files) : NO_RESTORE;
+    const cancel = el("button", { type: "button", className: "btn quiet small", textContent: CANCEL_EDIT });
+    cancel.addEventListener("click", () => { endResend(); text.value = ""; drawButtons(); saveDraft(); text.focus(); });
+    editBox.setAttribute("aria-label", EDITING_LEAD);
+    editBox.replaceChildren(
+      el("p", { className: "edit-lead", textContent: EDITING_LEAD }),
+      el("label", { className: "check", htmlFor: box.id }, box, RESTORE_FILES),
+      el("p", { className: "hint", id: "composer-edit-hint", textContent: hintWords }),
+      el("div", { className: "edit-actions" }, cancel));
+    box.setAttribute("aria-describedby", "composer-edit-hint");
+    editBox.hidden = false;
+  }
+  document.addEventListener(EDIT_MESSAGE_EVENT, e => {
+    const ref = (e as CustomEvent<MessageRef>).detail;
+    if (!ref || ref.sessionId !== sessionId || !ref.eventId) return;
+    resend = { sessionId: ref.sessionId, eventId: ref.eventId, wantFiles: true, canFiles: null, files: [], gone: false };
+    text.value = ref.text;
+    walk = START_WALK;
+    drawButtons();
+    saveDraft();
+    drawResend();
+    text.focus();
+    text.setSelectionRange(text.value.length, text.value.length);
+    // What going back would put back, read from the SDK as Changes' rewind reads it.
+    const mine = resend;
+    void (async () => {
+      const list = await app.rpc({ scope: "session", sessionId: ref.sessionId, method: "history.listRewindPoints" });
+      const point = list.ok ? rewindPointsFrom(list.value)?.points.find(p => p.eventId === ref.eventId) : undefined;
+      if (resend !== mine) return;
+      if (!point) { mine.gone = list.ok; mine.canFiles = false; drawResend(); return; }
+      if (!point.canRestoreFiles) { mine.canFiles = false; drawResend(); return; }
+      const pv = await app.rpc({ scope: "session", sessionId: ref.sessionId, method: "history.previewRewind", params: { eventId: ref.eventId } });
+      if (resend !== mine) return;
+      const preview = pv.ok ? previewFrom(pv.value) : null;
+      mine.canFiles = !!preview?.available;
+      mine.files = (preview?.files ?? []).map(f => pathTail(f.path));
+      drawResend();
+    })();
+  });
+
   // ───── Sending ─────
   async function submit(mode?: "enqueue" | "immediate"): Promise<void> {
     if (!sessionId) return;
@@ -191,6 +242,17 @@ export function mountComposer(app: CodeApp): Composer {
     if (!words.trim() && !attachments.length) return;
     if (words.length > CODE_LIMITS.prompt) { say(tooLong(words.length, CODE_LIMITS.prompt)); return; }
     const id = sessionId;
+    // Editing a sent message: the session goes back to before it first (and its files, where chosen and possible).
+    if (resend && resend.sessionId === id) {
+      if (busy()) { say(EDIT_BUSY); return; }
+      if (resend.gone) { say(EDIT_GONE); return; }
+      const r = await app.rpc({ scope: "session", sessionId: id, method: "history.rewind", params: { eventId: resend.eventId, mode: resendMode(resend.wantFiles, resend.canFiles === true) } });
+      if (sessionId !== id) return;
+      if (!r.ok) { say(editFailed(r.reason || UNREACHABLE)); return; }
+      if (!historyChanged(rewindResultFrom(r.value))) { say(EDIT_GONE); return; }
+      endResend();
+      app.set(s => wantRebuild(s, id));
+    }
     const sentWith = attachments.slice();
     const delivery = mode ?? (busy() ? "enqueue" : undefined);
     text.value = "";
@@ -310,6 +372,7 @@ export function mountComposer(app: CodeApp): Composer {
       attachments = d ? d.attachments.slice() : [];
       editing = null;
       walk = START_WALK;
+      endResend();
       drawChips();
       closePopup();
       if (id) void app.loadCatalog();

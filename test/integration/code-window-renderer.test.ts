@@ -292,6 +292,57 @@ describe.skipIf(gate)("the coding window", () => {
     expect(page.errors).toEqual([]);
   });
 
+  it("edits and resends a message after going back to before it, rewinds to it in Changes, forks from it, and copies a reply", async () => {
+    const page = await open();
+    await page.locator(".s-open[data-session='s-login']").click();
+    const log = page.locator("#transcript");
+    await log.locator(".msg.you").first().waitFor();
+    expect(await log.getByRole("button", { name: "Copy the reply" }).count()).toBe(1);
+    const menu = log.getByRole("button", { name: "Actions for your message" }).first();
+    await menu.click();
+    expect(await page.getByRole("menuitem").allTextContents()).toEqual(["Edit and resend…", "Rewind to here…", "Fork from here", "Copy"]);
+    expect(await focusedText(page)).toBe("Edit and resend…");
+    // Escape closes the menu back to its button.
+    await page.keyboard.press("Escape");
+    expect(await page.getByRole("menuitem").count()).toBe(0);
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Actions for your message");
+
+    // Edit and resend: the words come back to the box, with what going back would put back, then go.
+    await menu.click();
+    await page.getByRole("menuitem", { name: "Edit and resend…" }).click();
+    const box = page.locator("#composer-text");
+    expect(await box.inputValue()).toBe("Why does signing in send people back to the home page instead of where they were?");
+    await expect.poll(() => page.locator("#composer-edit .hint").textContent()).toBe("2 files: src/login.ts, src/oauth.ts");
+    expect(await page.getByLabel("Also put the files back as they were before it").isChecked()).toBe(true);
+    await box.fill("Make sign-in return people to where they were");
+    await box.press("Enter");
+    await expect.poll(() => calls(page)).toContain("send:s-login:-:Make sign-in return people to where they were");
+    const rewound = await page.evaluate(() => (window as unknown as { __fake: { panels: { params: { method: string; params: { mode?: string } | null }[] } } }).__fake.panels.params.filter(p => p.method === "history.rewind"));
+    expect(rewound.map(p => p.params?.mode)).toEqual(["conversation-and-files"]);
+    expect(await page.locator("#composer-edit").isHidden()).toBe(true);
+    expect(page.errors).toEqual([]);
+  });
+
+  it("opens Changes' rewind at a message, and forks a session from before it with the message waiting in its box", async () => {
+    const page = await open();
+    await page.locator(".s-open[data-session='s-login']").click();
+    const log = page.locator("#transcript");
+    await log.locator(".msg.you").first().waitFor();
+    await log.getByRole("button", { name: "Actions for your message" }).first().click();
+    await page.getByRole("menuitem", { name: "Rewind to here…" }).click();
+    await expect.poll(() => page.locator(".rw-confirm").count()).toBe(1);
+    expect(await page.getByRole("tab", { name: "Changes" }).getAttribute("aria-selected")).toBe("true");
+
+    await log.getByRole("button", { name: "Actions for your message" }).first().click();
+    await page.getByRole("menuitem", { name: "Fork from here" }).click();
+    await expect.poll(() => calls(page)).toContainEqual(expect.stringMatching(/^fork:s-login:e\w+$/));
+    await expect.poll(() => page.evaluate(() => (window.__emberCode!.app.state.view as { id?: string }).id ?? "")).toMatch(/^s-fork-/);
+    await expect.poll(() => page.locator("#composer-text").inputValue()).toBe("Why does signing in send people back to the home page instead of where they were?");
+    // What came before the message is there; the message itself isn't.
+    expect(await log.locator(".msg.you").count()).toBe(0);
+    expect(page.errors).toEqual([]);
+  });
+
   it("shows archived sessions apart and restores one, pins from the list, and opens the command palette by its key", async () => {
     const page = await open();
     await page.locator("#side-archived").click();
