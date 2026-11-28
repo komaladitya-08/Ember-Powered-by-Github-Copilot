@@ -135,6 +135,9 @@ body.panel-open .code-app { grid-template-columns: var(--side-w, 280px) 1px minm
 .items > .k-user:first-child { margin-top: 0; }
 .msg.copilot .md > :is(.md-p, .md-list, .md-quote, .md-h) { max-width: 46rem; }
 .items > .item { min-width: 0; }
+/* Long sessions (P1-10): rows off screen skip their style and layout (Chromium keeps each one's last size), but for the
+   last 20, which follow the end; they stay in the page, so find and screen readers still reach them. */
+.items > .item:not(:nth-last-child(-n+20)) { content-visibility: auto; contain-intrinsic-size: auto 80px; }
 .earlier { display: flex; margin: 4px auto 12px; }
 .transcript-empty { max-width: 872px; margin: 24px auto; color: var(--label-2); font: var(--type-callout); }
 .catching { max-width: 872px; margin: 8px auto; }
