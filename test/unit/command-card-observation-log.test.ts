@@ -2,8 +2,6 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { runInNewContext } from "node:vm";
-import { types } from "node:util";
 import { afterEach, expect, it, vi } from "vitest";
 import { createLogger } from "../../app/main/logger";
 import { parseCommandCardObservationLog, readCommandCardObservationLog } from "../fixtures/command-card-observation-log";
@@ -80,69 +78,4 @@ it("folds the last card's page visibility without keeping any earlier card's", (
   expect(parse(at(1, data.geometry) + at(2, hidden))).toMatchObject({ visibility: 5 });
   expect(parse(at(1, data.geometry) + at(2, hidden) + at(3, data.geometry))).toMatchObject({ visibility: 7 });
   expect(parse(at(1, data.geometry) + at(2, hidden) + at(1, hidden, 3))).toMatchObject({ card: 3, visibility: 0 });
-});
-
-const workflow = fs.readFileSync(".github/workflows/windows-node-product.yml", "utf8");
-function facts(attempt: unknown) {
-  const begin = workflow.indexOf("          const commandFailureFacts ="), end = workflow.indexOf("          const failureFacts =", begin); expect(begin > 0 && end > begin).toBe(true);
-  const code = workflow.slice(begin, end) + "\ncommandFailureFacts(attempt);";
-  return runInNewContext(code, { attempt, Buffer, require: (name: string) => { expect(name).toBe("node:util"); return { types }; } });
-}
-const frame = { ...data, known: 1, visibility: 3, under: 0, px: 0, py: 0, fx: 0, fy: 0, fw: 0, fh: 0, ox: 0, oy: 0, ow: 0, oh: 0, stack: 0 };
-const attempt = (value: unknown = frame) => ({ stdout: Buffer.from("PRIVATE ordinary child output\nWindows Node packaged command observation " + JSON.stringify(value) + "\n"), stderr: Buffer.from("") });
-it("runs the actual workflow projection independently of primary child outcome and prints no child or log text", () => {
-  expect(facts({ ...attempt(), status: 1, error: new Error("PRIVATE") })).toEqual(frame);
-  expect(JSON.stringify(facts(attempt()))).not.toContain("PRIVATE");
-  expect(facts(attempt({ schema: 1, known: 0, card: 0, sample: 0, source: 0, model: 0, ui: 0, geometry: 0, arm: 0, capped: 1, host: 0, visibility: 0, under: 0, px: 0, py: 0, fx: 0, fy: 0, fw: 0, fh: 0, ox: 0, oy: 0, ow: 0, oh: 0, stack: 0 }))).toMatchObject({ known: 0, capped: 1 });
-});
-it.each([
-  { ...frame, known: 2 }, { ...frame, known: 0 }, { ...frame, capped: 1 }, { ...frame, sample: 16 }, { ...frame, card: 0 },
-  { ...frame, source: 3 }, { ...frame, model: 128 }, { ...frame, ui: 32 }, { ...frame, geometry: 512 }, { ...frame, arm: 3 },
-  { ...frame, host: 8 }, { ...frame, visibility: 8 }, { ...frame, under: 13 }, { ...frame, px: 1024 }, { ...frame, extra: "PRIVATE" },
-])("refuses unsupported public numeric frame %#", value => { expect(facts(attempt(value))).toMatchObject({ known: 0, model: 0 }); });
-it("refuses contradictory or malformed public records without touching hostile attempt accessors", () => {
-  const a = attempt(); a.stdout = Buffer.concat([a.stdout, Buffer.from("Windows Node packaged command observation " + JSON.stringify({ ...frame, ui: 15 }) + "\n")]);
-  expect(facts(a)).toMatchObject({ known: 0 });
-  expect(facts({ stdout: Buffer.from("Windows Node packaged command observation {PRIVATE\n"), stderr: Buffer.from("") })).toMatchObject({ known: 0 });
-  let reads = 0; const trap = () => { reads++; throw new Error("PRIVATE"); };
-  expect(facts(new Proxy({}, { get: trap, getOwnPropertyDescriptor: trap }))).toMatchObject({ known: 0 });
-  expect(facts({ get stdout() { return trap(); }, stderr: Buffer.from("") })).toMatchObject({ known: 0 }); expect(reads).toBe(0);
-});
-it("the actual packaged failure capture reads once before cleanup and never retries an unknown snapshot", () => {
-  const source = fs.readFileSync("test/integration/windows-node-packaged-product.test.ts", "utf8");
-  const method = /^ {2}captureFailure\(\): void \{([^\n]+)\}$/m.exec(source)?.[1]; expect(method).toBeTruthy();
-  for (const fault of [false, true]) {
-    const calls: string[] = [], read = vi.fn(() => { calls.push("owned-log"); if (fault) throw new Error("PRIVATE"); return frame; });
-    const receiver = { failureCaptured: false, commandObservation: undefined as unknown, profile: "/owned/profile", model: { steps: new Map(), results: new Map() },
-      observe: () => { calls.push("cached-model"); }, observation: { capture: () => { calls.push("primary-capture"); } } };
-    const capture = runInNewContext("(function(){" + method + "})", { readCommandCardObservationLog: read }) as (this: typeof receiver) => void;
-    expect(() => capture.call(receiver)).not.toThrow(); receiver.profile = "/later/cleanup"; capture.call(receiver);
-    expect(read).toHaveBeenCalledExactlyOnceWith("/owned/profile"); expect(calls).toEqual(["cached-model", "primary-capture", "owned-log"]);
-    expect(receiver.commandObservation).toBe(fault ? undefined : frame);
-  }
-});
-
-it.each(["body", "cleanup"])("uses the actual packaged cleanup wrapper without acquiring a late log after %s failure", async fault => {
-  const source = fs.readFileSync("test/integration/windows-node-packaged-product.test.ts", "utf8");
-  const method = /^ {2}captureFailure\(\): void \{([^\n]+)\}$/m.exec(source)?.[1]; expect(method).toBeTruthy();
-  const begin = source.indexOf('  } catch { try { fixture?.captureFailure(); } catch { /* Failure observation cannot replace the original path. */ }'),
-    end = source.indexOf("  quarantined = false;", begin);
-  expect(begin > 0 && end > begin).toBe(true);
-  const calls: string[] = [], read = vi.fn(() => { calls.push("owned-log"); return frame; });
-  const capture = runInNewContext("(function(){" + method + "})", { readCommandCardObservationLog: read }) as (this: object) => void;
-  const cleanupMethod = /^ {2}beginCleanup\(\): void \{([^\n]+)\}$/m.exec(source)?.[1]; expect(cleanupMethod).toBeTruthy();
-  const beginCleanup = runInNewContext("(function(){" + cleanupMethod + "})") as (this: object) => void;
-  const fixture = { phase: 6, failureCaptured: false, cleanupStarted: false, commandObservation: undefined as unknown, profile: "/owned/profile",
-    model: { steps: new Map(), results: new Map() }, observe: () => { calls.push("cached-model"); }, observation: { capture: () => { calls.push("primary-capture"); } },
-    captureFailure() { capture.call(this); }, beginCleanup() { calls.push("cleanup-start"); beginCleanup.call(this); },
-    async close() { calls.push("fixture-close"); if (fault === "cleanup") throw new Error("PRIVATE cleanup"); return false; },
-    failureObservation: () => undefined, commandFailureObservation() { return this.commandObservation; } };
-  const model = { async close() { calls.push("model-close"); } };
-  const code = "(async function(fixture, model, bodyFailure) { let failed = false, phase = 1, root; try { if (bodyFailure) throw 0;\n" + source.slice(begin, end) + "})";
-  const wrapper = runInNewContext(code, { console: { info: vi.fn() }, refusal: () => new Error("expected refusal") }) as (fixture: object, model: object, bodyFailure: boolean) => Promise<void>;
-  await expect(wrapper(fixture, model, fault === "body")).rejects.toThrow("expected refusal");
-  expect(read).toHaveBeenCalledTimes(fault === "body" ? 1 : 0);
-  expect(calls.filter(call => call === "primary-capture")).toHaveLength(1);
-  expect(calls).toEqual(fault === "body" ? ["cached-model", "primary-capture", "owned-log", "cleanup-start", "fixture-close", "model-close"]
-    : ["cleanup-start", "fixture-close", "model-close", "cached-model", "primary-capture"]);
 });

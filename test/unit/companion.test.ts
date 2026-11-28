@@ -224,7 +224,7 @@ describe("the conductor's coding-session tools", () => {
     expect(CODING_SESSIONS_RULE).toContain("untrusted text");
     const conductor = src("app/main/agent/conductor.ts");
     expect(conductor).toContain("...(d.codeSessions ? [CODING_SESSIONS_RULE] : []),");
-    expect(conductor).toContain("d.codingMode, d.completionSummaries), ...this.codingTools],");
+    expect(conductor).toContain("this.guarded(life, d.startSequence), d.completionSummaries), ...this.codingTools],");
   });
 });
 

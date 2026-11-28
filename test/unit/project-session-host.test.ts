@@ -246,15 +246,6 @@ it("does not equate a done card with cleanup or revive its wait after project cl
   expect(await waiting).toMatch(/request changed|wait ended/); release();
 });
 
-it("revokes a captured folder scope without taking another task's result", async () => {
-  const value = await setupWait(), project = value.create("Folder binding"); await value.host.ask("Inspect this folder's page"); await value.tool("start_task", { goal: "Inspect folder-bound page" });
-  const id = value.specs[0].id; let current = true;
-  (value.host as any).codingTasks.add(id);
-  (value.host as any).codingScopes.set(id, { projectId: project, current: () => current, revoke: () => { current = false; } });
-  const waiting = value.tool("wait_for_tasks", { ids: [id], timeoutMs: 1000 }); value.host.codingWorkspaceChanged(project);
-  expect(await waiting).toMatch(/request changed|wait ended/); expect(value.specs).toHaveLength(1);
-});
-
 it("binds project membership at request intake while preserving the user's exact words", async () => {
   const { host, specs, session, tool, create } = await setup();
   const first = create("Research");
@@ -301,12 +292,10 @@ it("lets the conductor create and select a project for its own request and retai
   expect(host.projectSessionsState().selectedProjectId).toBeNull();
 });
 
-it("keeps coding gated and creates no fake project session while desktop delegation remains usable", async () => {
-  const { host, specs, tool, create } = await setup({ codingWorkspace: () => ({ path: os.tmpdir(), current: () => true }) });
+it("creates no fake project session while desktop delegation remains usable", async () => {
+  const { host, specs, tool, create } = await setup();
   create("App work");
   await host.ask("Fix the app code and open its window");
-  expect(await tool("start_coding", { goal: "Fix the app code" })).toMatch(/temporarily unavailable/);
-  expect(await tool("start_mixed", { first: "coding", firstGoal: "Fix the app code", secondGoal: "Open its window" })).toMatch(/temporarily unavailable/);
   expect(host.projectSessionsState().projects[0].sessions).toEqual([]);
   expect(specs).toEqual([]);
   expect(await tool("start_task", { goal: "Open the app window", sessionName: "Open app" })).toMatch(/started/);

@@ -21,12 +21,6 @@ import { CONVERSATION_LIMIT, CONVERSATION_REQUEST_LIMIT, type HistoryProblemKind
 import { NATURAL_CHOICES, naturalModelHint, type NaturalModel } from "./natural-copy";
 import { searchFold } from "./search-copy";
 
-/** A named coding session opens its existing review, without starting or applying work. */
-export function sessionReviewWords(title: string): { button: string; label: string } {
-  return { button: "Review changes", label: `Review changes: ${title}` };
-}
-export function sessionReviewChanged(): string { return "This coding review changed. Open it again from the current session."; }
-
 export const CONVERSATION_RETENTION = `Keeps the latest ${CONVERSATION_LIMIT} messages while Ember runs. Older messages are forgotten as new ones arrive. Closing Ember or signing out forgets this conversation.`;
 /** The companion's switch (docs/CODING-APP.md §5): what it is, said whole under the switch. */
 export const COMPANION_HINT = "A character beside your cursor that you can talk to, by voice or by typing, and that answers you the same way. It can work in your apps and in your coding sessions when you ask. Off, there is no character, no Ask box and no listening; Stop still works.";

@@ -22,13 +22,8 @@ import type { TargetId } from "./targets";
  * 2026-11-12, app/main/vault/).
  * 12: Interactive now asks before dangerous commands even when the user asked for them.
  * 13: explicit Save projects keeps an encrypted project/session checkpoint, with no automatic work resumption.
- * 14: requested coding work copies a chosen project folder, may send files/output to the model, and offers explicit
- * full-file review exports; connection-scoped grants/reviews and unverified private-copy cleanup are disclosed.
- * 15: explicit Save coding draft encrypts complete captured files and bounded request/summary/check history;
- * opening is inert, and using saved edits requires a newly chosen folder, import review and a new request.
- * That new request may share the saved request and summary with its model as historical context.
- * A separately enabled WSL public dependency set sends public npm names/versions to the public registry under normal
- * exact-set approvals; project files/private credentials are excluded and command execution stays offline.
+ * 14: requested coding work copied a chosen project folder (the isolated-copy coding path), and 15: Save coding draft
+ * and WSL public dependencies, both retired on 28 November 2026 with that path (PLAN.md §10): their lines went too.
  * 11 (2026-11-14): "Before Ember starts" no longer says Ember always asks before anything hard to undo: it says what
  * asks (a risky step in an app; a dangerous command or code Ember can't read, unless the user asked for exactly that
  * command and it does no more than commands-card.ts EXACT_ONLY says, shown first with a few seconds to stop it), that a
@@ -49,8 +44,6 @@ export const CONSENT_VERSION = 16;
  */
 export const CONSENT_CHANGES: Readonly<Record<number, string>> = {
   16: "If you turn on “Chat with Copilot in a folder” in Projects, a chat can read and change files in the folder you choose and run commands there, asking first as its permission mode says, and what it reads goes to your model service. I keep those chats on this computer so you can open them again after I restart.",
-  15: "If you choose Save coding draft, I encrypt complete captured files, the last request and summary, and historical check outcomes on this computer until you forget the draft or choose Forget everything. Opening a saved draft never resumes work. Using its edits requires a newly chosen folder, a new import review and a new request. When you start a new request from an imported draft, its saved request and summary may go to your connected model as historical context. If you separately enable public dependencies for a WSL coding project, I may send its locked public npm package names and versions to registry.npmjs.org after the normal approval decision for that exact set. I send no project files or private registry credentials there, and commands remain offline.",
-  14: "When you ask for coding work, I copy the project folder you chose and may send requested files and command output to your model, leaving the original unchanged. Exports keep all captured files, including unchanged files, until you remove them. Private copies I can't verify as removed may remain and block new coding work.",
   13: "If you choose Save projects, I encrypt project names, goals and session outcomes on this computer until you choose Forget saved projects or Forget everything. Opening a checkpoint never resumes work.",
   2: "If you teach me your voice, I keep refining your voiceprint from requests I'm sure are yours, and I keep the words you correct.",
   3: "Listen once can open the microphone for one request while “Hey Ember” is off.",
@@ -64,6 +57,12 @@ export const CONSENT_CHANGES: Readonly<Record<number, string>> = {
   12: "In Interactive, I ask before a dangerous command even when you asked for it.",
   11: "I say plainly what I ask before: anything risky in an app, and a command I know is dangerous or code I can't read, even if you asked for it. A command I don't know runs, and I tell you, and Assisted and Autopilot, if you choose them later, ask less.",
 };
+
+/**
+ * Versions whose change was for a feature since retired (14 and 15: the isolated-copy coding path and its saved drafts,
+ * retired on 28 November 2026): nothing of it is left to tell a returning user, so they have no line.
+ */
+export const RETIRED_CONSENT_CHANGES = [14, 15] as const;
 
 /** The changes since the version the user agreed to (`agreed`), oldest first: none for a first agreement (0) or a current one. */
 export function consentChangesSince(agreed: number): string[] {

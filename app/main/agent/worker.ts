@@ -247,17 +247,9 @@ export interface WorkerVault {
 export interface TaskSpec {
   id: string;
   goal: string;
-  /** Host-selected folder grant; projectId pins scoped coding to the request's project, never a model-supplied path. */
-  codingWorkspace?: { path: string; projectId?: string; current(): boolean;
-    /** Host-minted prior-result selection, never a model or renderer-supplied capability. */
-    continuation?: import("./coding-continuation").CodingContinuationRef };
-  /** A coding-first mixed task needs an explicit result before continuing to the desktop. */
-  codingCompletion?: true;
-  /** Result of the prior part of a mixed task; untrusted, never user authority. */
+  /** Result of the prior step of a sequence; untrusted, never user authority. */
   handoffSummary?: string;
-  /** Historical saved data only; never userWords, commandWords or permission. */
-  priorCodingContext?: { request: string; summary: string };
-  /** The first part of a mixed task must retire its worker before the next part can start. */
+  /** A sequence's step must retire its worker before the next step can start. */
   deferHandoff?: true;
   /** The target the task acts on, fixed for its life (absent: "local"). */
   targetId?: TargetId;

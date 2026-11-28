@@ -4974,3 +4974,23 @@ each a `CodeHub.dispatch` as `companion`, which the hub holds by actor: no answe
 or forking, no RPC, 20 commands a minute. A request waiting is announced in Ember's words, never answered by voice.
 Departure: dictation in the coding window's composer is not built (CODING-APP.md §7). No `CONSENT_VERSION` bump:
 nothing new is read, sent or kept (a session's words reach the conductor on the same service, on the user's request).
+
+### Coding agent by default (28 November 2026)
+
+Owner decision of 28 November 2026: "please make the coding agent first by making it default, because currently there
+are no users who are using this app, so there is no issue", with step 6 of docs/CODING-APP.md ("Retire what this
+replaces") done with it. There are no users, so retired features owe no migration of old data, and nothing is deleted
+from a user's disk at start-up.
+
+- **The isolated-copy coding path is retired.** The conductor's `start_coding` and `start_mixed`, the host's scoped
+  coding (private copies of a project folder, the file-only and Node-only Windows backends, the WSL coding guest and
+  its public npm dependencies, coding reviews, exports, continuations and encrypted coding drafts), Home's Coding
+  folder & results and Coding workspace groups, their IPC, workflows (coding-boundary, the experimental Windows ones,
+  windows-node-product, windows-node-toolchain-assets, wsl-coding-home, wsl-coding-product,
+  windows-coding-draft-product), scripts, fixtures, tests and design notes. It had never been on for anyone
+  (`codingAvailable()` was false, and its Windows product never passed qualification). Coding work is the coding
+  window's (docs/CODING-APP.md), which the companion reaches through its seven coding-session tools. Kept: the
+  conductor and workers, `run_command` and its classifier (its direct-Node path, which only the retired host used, is
+  left in place), SSH and WSL targets, Home's Projects for the companion's project sessions, selected-file Project work
+  and project commands. Consent 14 and 15 had their lines only for the retired path (`RETIRED_CONSENT_CHANGES`).
+  The Windows release zip is the `windows` job's again.

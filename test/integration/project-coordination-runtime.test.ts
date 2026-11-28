@@ -190,7 +190,7 @@ it.skipIf(process.env.EMBER_UIUX_TEST !== "1")("coordinates desktop sessions thr
   try {
     const bundle = await build({ stdin: { contents: 'import { mountProjectSessions } from "./app/renderer/home/project-sessions"; mountProjectSessions();', resolveDir: process.cwd() }, bundle: true, platform: "browser", write: false });
     const html = fs.readFileSync("app/renderer/home/index.html", "utf8");
-    const markup = html.slice(html.indexOf('<div class="group" id="project-sessions"'), html.indexOf('<div class="group" id="coding-workspace"'));
+    const markup = html.slice(html.indexOf('<div class="group" id="project-sessions"'), html.indexOf('<p class="hint" id="project-provider">'));
     const css = fs.readFileSync("app/renderer/home/styles.css", "utf8"), script = bundle.outputFiles[0].text;
     browser = await chromium.launch({ executablePath: process.env.EMBER_CHROMIUM_PATH ?? "/usr/bin/chromium", headless: true, args: ["--no-sandbox"] });
     const { id, exe } = runtimeFor(process.platform as OS, process.arch);
