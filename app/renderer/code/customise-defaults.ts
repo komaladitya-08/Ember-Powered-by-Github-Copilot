@@ -93,7 +93,7 @@ function defaultsForm(ctx: SectionCtx, key: string, d: CodeDefaults, all: CodeSe
     field(`cz-def-${key}-model`, DEFAULT_MODEL_LABEL, model).root,
     field(`cz-def-${key}-effort`, DEFAULT_EFFORT_LABEL, effort).root);
   const go = action(SAVE_DEFAULTS, async () => {
-    const r = await save(defaultsFrom({ isolation: isolation.value, permissionMode: permission.value, agentMode: agent.value, model: model.value, reasoningEffort: effort.value }));
+    const r = await save(defaultsFrom({ isolation: isolation.value, permissionMode: permission.value, agentMode: agent.value, model: model.value, reasoningEffort: effort.value, maxCompanionMode: d.maxCompanionMode ?? "" }));
     ctx.say(r.ok ? DEFAULTS_SAVED : r.reason ?? "");
   });
   form.addEventListener("submit", e => { e.preventDefault(); go.click(); });

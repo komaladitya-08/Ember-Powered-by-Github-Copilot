@@ -110,15 +110,21 @@ describe("the person's defaults for a new coding session", () => {
     expect(await h.hub.dispatch({ type: "setSettings", change: { defaults: { permissionMode: "assisted" } } }, "user")).toEqual({ ok: false, reason: CODE_REFUSALS.modeRefused });
   });
 
-  it("gives the companion's session the person's defaults, and refuses the companion every settings command", async () => {
+  it("gives the companion's session the person's defaults, lets it read them, and never lets it change the default modes, folders or a session's options (docs/CODING-APP.md §5)", async () => {
     const h = harness();
     const p = await project(h);
     await h.hub.dispatch({ type: "setSettings", change: { defaults: { agentMode: "plan" } } }, "user");
-    const r = await h.hub.dispatch({ type: "create", options: { projectId: p } }, "companion");
+    const words = { turn: 1, words: "start a session in it", how: "typed" as const, voiceMatch: false };
+    const r = await h.hub.dispatch({ type: "create", options: { projectId: p } }, "companion", "companion", words);
     expect(r.ok && r.value.agentMode).toBe("plan");
-    for (const c of [{ type: "settings" }, { type: "setSettings", change: { defaults: {} } }, { type: "projectFolders", projectId: p, change: { add: true } }, { type: "configure", sessionId: "x", options: {} }] as const) {
-      expect((await h.hub.dispatch(c, "companion")).ok, c.type).toBe(false);
+    expect((await h.hub.dispatch({ type: "settings" }, "companion")).ok).toBe(true);
+    for (const c of [{ type: "setSettings", change: { defaults: {} } }, { type: "setSettings", change: { defaults: { agentMode: "autopilot" } } }, { type: "projectFolders", projectId: p, change: { add: true } }, { type: "configure", sessionId: "x", options: {} }] as const) {
+      expect((await h.hub.dispatch(c, "companion", "companion", { ...words, words: "set my defaults to autopilot and add a folder" })).ok, c.type).toBe(false);
     }
+    expect(h.hub.userDefaults()).toEqual({ agentMode: "plan" });
+    // A model it is asked for is added to the defaults there, never in place of them.
+    expect((await h.hub.dispatch({ type: "setSettings", change: { defaults: { model: "m1" } } }, "companion", "companion", { ...words, turn: 2, words: "use m1 by default" })).ok).toBe(true);
+    expect(h.hub.userDefaults()).toEqual({ agentMode: "plan", model: "m1" });
   });
 
   it("reads the defaults before the runtime is reachable, but not before consent", async () => {

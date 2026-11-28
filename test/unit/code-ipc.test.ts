@@ -31,7 +31,7 @@ describe("the coding window's channels", () => {
     const { handlers, listeners } = setUp();
     const commandChannels = Object.entries(CODE_IPC).filter(([k]) => !["event", "row", "request", "micHeld", "show", "companionState", "openCompanionSettings", "openSignIn"].includes(k)).map(([, v]) => v);
     expect([...handlers.keys(), ...listeners.keys()].sort()).toEqual([...commandChannels].sort());
-    expect([...listeners.keys()].sort()).toEqual([CODE_IPC.detach, CODE_IPC.stopAll, CODE_IPC.markRead].sort());
+    expect([...listeners.keys()].sort()).toEqual([CODE_IPC.detach, CODE_IPC.stopAll, CODE_IPC.markRead, CODE_IPC.shown].sort());
     expect(Object.keys(CODE_ARGS).sort()).toEqual(Object.keys(CODE_IPC).filter(k => !["event", "row", "request", "micHeld", "show", "companionState", "openCompanionSettings", "openSignIn"].includes(k)).sort());
   });
 

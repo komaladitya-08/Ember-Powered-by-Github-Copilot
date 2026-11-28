@@ -20,7 +20,7 @@ describe("Customise › Defaults and Session settings", () => {
   });
 
   it("takes an empty choice as no default", () => {
-    expect(defaultsFrom({ isolation: "", permissionMode: "assisted", agentMode: "", model: "gpt-5.5", reasoningEffort: "" })).toEqual({ permissionMode: "assisted", model: "gpt-5.5" });
+    expect(defaultsFrom({ isolation: "", permissionMode: "assisted", agentMode: "", model: "gpt-5.5", reasoningEffort: "", maxCompanionMode: "" })).toEqual({ permissionMode: "assisted", model: "gpt-5.5" });
   });
 
   it("reads a credit limit typed (empty is none), and the cap the runtime suggests", () => {

@@ -24,6 +24,7 @@ export const DefaultsSchema = z.object({
   model: Text(200).min(1).optional(),
   reasoningEffort: z.enum(CODE_EFFORTS).optional(),
   isolation: z.enum(["folder", "worktree"]).optional(),
+  maxCompanionMode: z.enum(["manual", "assisted", "allow-all"]).optional(),
 }).strict();
 
 /** A session's options kept to apply again as it opens (CodeSessionOptions). */

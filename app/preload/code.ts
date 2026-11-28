@@ -5,7 +5,7 @@
  */
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
-import { CODE_IPC, type EmberCodeApi } from "../shared/code";
+import { CODE_IPC, showPlaceOf, type EmberCodeApi } from "../shared/code";
 
 /** Subscribes `listener` to a main → window channel; returns how to unsubscribe. */
 function listen<T>(channel: string, listener: (value: T) => void): () => void {
@@ -53,7 +53,8 @@ const api: EmberCodeApi = {
   configure: (sessionId, options) => ipcRenderer.invoke(CODE_IPC.configure, sessionId, options),
   prune: o => ipcRenderer.invoke(CODE_IPC.prune, o),
   exportSession: sessionId => ipcRenderer.invoke(CODE_IPC.exportSession, sessionId),
-  onShow: listener => listen<unknown>(CODE_IPC.show, v => { if (typeof v === "string" && v.length <= 200) listener(v); }),
+  onShow: listener => listen<unknown>(CODE_IPC.show, v => { const place = showPlaceOf(v); if (place) listener(place.sessionId ?? "", place); }),
+  shown: sessionId => { ipcRenderer.send(CODE_IPC.shown, sessionId); },
 };
 
 // The latest word of the microphone, kept from before the page subscribes (main sends it as the window loads).

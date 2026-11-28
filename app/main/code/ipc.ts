@@ -105,7 +105,7 @@ const Rpc = z.object({
 
 const Defaults = z.object({
   permissionMode: Mode.optional(), agentMode: Agent.optional(), model: z.string().min(1).max(200).optional(),
-  reasoningEffort: z.enum(CODE_EFFORTS).optional(), isolation: z.enum(["folder", "worktree"]).optional(),
+  reasoningEffort: z.enum(CODE_EFFORTS).optional(), isolation: z.enum(["folder", "worktree"]).optional(), maxCompanionMode: Mode.optional(),
 }).strict();
 const SettingsChange = z.object({
   projectId: Id.optional(), defaults: Defaults.optional(), instructions: z.string().max(CODE_LIMITS.instructions).optional(),
@@ -154,12 +154,13 @@ export const CODE_ARGS = {
   prune: { args: z.tuple([z.object({ olderThanDays: z.number().int().min(1).max(3650), dryRun: z.boolean() }).strict()]),
     command: ([o]: [{ olderThanDays: number; dryRun: boolean }]): CodeCommand => ({ type: "prune", olderThanDays: o.olderThanDays, dryRun: o.dryRun }) },
   exportSession: { args: z.tuple([Id]), command: ([sessionId]: [string]): CodeCommand => ({ type: "exportSession", sessionId }) },
+  shown: { args: z.tuple([Id.nullable()]), command: ([sessionId]: [string | null]): CodeCommand => ({ type: "shown", sessionId }) },
 } as const;
 
 type Channel = keyof typeof CODE_ARGS;
 
 /** The channels a window sends without waiting for an answer. */
-const FIRE_AND_FORGET: ReadonlySet<Channel> = new Set(["detach", "stopAll", "markRead"]);
+const FIRE_AND_FORGET: ReadonlySet<Channel> = new Set(["detach", "stopAll", "markRead", "shown"]);
 
 /**
  * Registers every CODE_IPC handler. Each refuses a sender that isn't a registered coding window (throws, as the other
