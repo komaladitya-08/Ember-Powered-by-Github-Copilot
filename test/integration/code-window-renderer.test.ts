@@ -335,6 +335,14 @@ describe.skipIf(gate)("the coding window", () => {
     await expect.poll(() => page.locator(".rw-confirm").count()).toBe(1);
     expect(await page.getByRole("tab", { name: "Changes" }).getAttribute("aria-selected")).toBe("true");
 
+    // The capsules over the composer: the to-do in hand opens the Plan tab; a background shell has its Stop.
+    const lane = page.locator("#composer-lane");
+    await expect.poll(() => lane.locator(".cap-todo").textContent()).toBe("Do the same in the OAuth callback · 2 of 4");
+    await lane.getByRole("button", { name: "To-do 2 of 4: Do the same in the OAuth callback. Show the plan" }).click();
+    await expect.poll(() => page.getByRole("tab", { name: "Plan" }).getAttribute("aria-selected")).toBe("true");
+    await lane.getByRole("button", { name: "Stop “Check the OAuth flow”" }).click();
+    await expect.poll(() => calls(page)).toContain("rpc:session:tasks.cancel");
+
     await log.getByRole("button", { name: "Actions for your message" }).first().click();
     await page.getByRole("menuitem", { name: "Fork from here" }).click();
     await expect.poll(() => calls(page)).toContainEqual(expect.stringMatching(/^fork:s-login:e\w+$/));

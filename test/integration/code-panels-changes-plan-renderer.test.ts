@@ -277,9 +277,11 @@ describe.skipIf(gate)("the Plan tab", () => {
     const reads = await count(page, "plan.readSqlTodosWithDependencies");
     await page.evaluate(() => (window as unknown as W).__fake.emit("s-login", "session.todos_changed", {}, { ephemeral: true }));
     await expect.poll(() => count(page, "plan.readSqlTodosWithDependencies")).toBe(reads + 1);
-    // An older runtime without dependencies: the rows alone, and the tab says so.
+    // An older runtime without dependencies: the rows alone, and the tab says so. (The composer's to-do capsule reads the
+    // rows too, each time the to-dos change: its read and the tab's.)
+    const plain = await count(page, "plan.readSqlTodos");
     await page.evaluate(() => { (window as unknown as W).__fake.panels.fail["plan.readSqlTodosWithDependencies"] = "Not in this runtime."; (window as unknown as W).__fake.emit("s-login", "session.todos_changed", {}, { ephemeral: true }); });
-    await expect.poll(() => count(page, "plan.readSqlTodos")).toBe(1);
+    await expect.poll(() => count(page, "plan.readSqlTodos")).toBe(plain + 2);
     await expect.poll(() => page.locator("#pl-todos-h ~ .pt-body .hint").textContent()).toBe("Dependencies between to-dos aren't available here, so they aren't shown.");
     expect(page.errors).toEqual([]);
   });

@@ -53,6 +53,22 @@ export const EDIT_BUSY = "Copilot is still working. Stop the turn first, then se
 export const EDIT_GONE = "That message can't be gone back to any more. Your words are still in the box.";
 export function editFailed(reason: string): string { return `It couldn't go back to before that message: ${reason}`; }
 
+// ───── The capsules over the composer ─────
+export const LANE_LABEL = "What the session is working on";
+/** The to-do in hand, and where it is in the list. */
+export function todoCapsule(title: string, n: number, total: number): string { return `${title} · ${n.toLocaleString("en-GB")} of ${total.toLocaleString("en-GB")}`; }
+export function todoCapsuleLabel(title: string, n: number, total: number): string { return `To-do ${n.toLocaleString("en-GB")} of ${total.toLocaleString("en-GB")}: ${title}. Show the plan`; }
+export function stopTaskLabel(name: string): string { return `Stop “${name}”`; }
+export const STOP_TASK = "Stop";
+/** What the last turn changed, from its own edits. */
+export function changesCapsule(files: number, added: number, removed: number, counted: boolean): string {
+  const what = `${files.toLocaleString("en-GB")} ${files === 1 ? "file" : "files"} changed`;
+  if (!counted) return what;
+  return [what, added ? `+${added.toLocaleString("en-GB")}` : "", removed ? `−${removed.toLocaleString("en-GB")}` : ""].filter(Boolean).join(" ");
+}
+export const REVIEW = "Review";
+export function reviewLabel(files: number): string { return `Review the ${files === 1 ? "change" : `${files.toLocaleString("en-GB")} changed files`} in Changes`; }
+
 // ───── Starting a session from a composer ─────
 export function startHeading(project: string | undefined): string { return project ? `What should Copilot do in “${project}”?` : "What should Copilot do?"; }
 export const START_MESSAGE = "First message to Copilot (optional)";

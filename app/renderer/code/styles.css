@@ -332,6 +332,24 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
 .edit-lead { margin: 0; font: var(--type-callout); font-weight: 600; overflow-wrap: anywhere; }
 .edit-actions { display: flex; gap: 8px; }
 
+/* The capsules over the composer (lane.ts): the to-do in hand, background work with Stop, what the turn changed. */
+.lane { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.capsule {
+  all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: calc(28px * var(--text-scale));
+  padding: 2px 3px 2px 10px; border-radius: var(--r-capsule); background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--separator);
+  color: var(--label-2); font: var(--type-footnote); font-weight: 500;
+}
+button.capsule { cursor: pointer; padding-right: 12px; }
+@media (hover: hover) { button.capsule:hover { background: var(--wash-10); } }
+button.capsule:focus-visible, .cap-stop:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--separator), var(--focus-ring); }
+.cap-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label); }
+.cap-mark { flex: none; width: 12px; height: 12px; background: var(--sym-tint); -webkit-mask: var(--sym) center / contain no-repeat; }
+.cap-stop {
+  all: unset; box-sizing: border-box; cursor: pointer; flex: none; min-height: calc(22px * var(--text-scale)); padding: 0 9px; border-radius: var(--r-capsule);
+  background: var(--wash-8); color: var(--label); font: var(--type-footnote); font-weight: 600;
+}
+@media (hover: hover) { .cap-stop:hover { background: var(--wash-14); } }
+
 /* "Jump to latest": a capsule held at the transcript's foot while it doesn't follow, centred by layout; it comes and
    goes by its opacity alone. */
 .jump-latest {
@@ -552,7 +570,8 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
   .p-ask { border: 1px solid CanvasText; }
   #side-search, .compose-box, .picker select, .q-edit, .chip { border: 1px solid ButtonText; }
   .icon-btn::before, .menu-btn::before { background: ButtonText; }
-  .menu, .edit-banner { border: 1px solid CanvasText; }
+  .menu, .edit-banner, .capsule, .cap-stop { border: 1px solid CanvasText; }
+  .cap-mark { background: CanvasText; }
   .menu-item:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
   .compose-box:has(#composer-text:focus-visible) { outline: 2px solid Highlight; }
   .card :is(textarea, input[type="text"], input[type="number"], input[type="email"], input[type="url"], input[type="date"], select),

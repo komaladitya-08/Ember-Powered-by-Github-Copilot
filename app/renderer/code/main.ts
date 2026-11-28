@@ -18,6 +18,7 @@ import { CUSTOMISE, GO_TO_REQUEST, NEW_SESSION, PALETTE_ACTIONS, PALETTE_TITLE, 
 import { mountCustomise, sectionId } from "./customise";
 import "./customise-sections";
 import { mountDock } from "./dock";
+import { mountLane } from "./lane";
 import { REWIND_AT_EVENT } from "./message-actions";
 import { byId, setText } from "./dom";
 import { mountPalette, primaryKey, slashAction, type PaletteAction } from "./palette";
@@ -71,6 +72,7 @@ function start(api: EmberCodeApi): void {
   const working = mountWorkingLine(byId("transcript"));
   app.add({ render: s => working.render(s) });
   app.add(dock);
+  app.add(mountLane(app, { openTab: id => { panel.select(id); app.draw(); } }));
 
   // ───── The main area: which view is up, the session's header, the needs-you bar ─────
   const views = { session: byId("session-view"), start: byId("start-view"), customise: byId("customise-view"), none: byId("empty-view") };

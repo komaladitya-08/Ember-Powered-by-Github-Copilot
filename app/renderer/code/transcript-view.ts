@@ -25,10 +25,10 @@ import { EDIT_MESSAGE_EVENT, REWIND_AT_EVENT, messageActions, type MessageAction
 import { diffView } from "./diff-view";
 import { copyText, el, setText } from "./dom";
 import { copyTarget, linkTarget, markdownNodes } from "./markdown-dom";
-import { permissionCard } from "./requests";
-import { shown as shownValue, str, sub } from "./sdk";
+import { diffsByTool, editDiff } from "./turns";
+import { shown as shownValue, str } from "./sdk";
 import type { CodeState } from "./store";
-import type { Item, RequestItem, ToolItem, Transcript, UserItem } from "./transcript";
+import type { Item, RequestItem, ToolItem, UserItem } from "./transcript";
 
 /** Notes about the session's settings, drawn as quiet separators between turns ("Agent mode is now “Plan”."). */
 const SEPARATOR_NOTES: ReadonlySet<string> = new Set(["mode", "permissions", "model", "agent", "skill"]);
@@ -460,31 +460,7 @@ function refocus(fresh: HTMLElement, was: HTMLElement): void {
 
 const same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-/** The diff each tool call's write request carried, so the edit's row shows what changed once the card is a record. */
-function diffsByTool(t: Transcript): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const i of t.items) {
-    if (i.kind !== "request" || i.request !== "permission") continue;
-    const r = sub(i.data, "permissionRequest");
-    const tool = str(r, "toolCallId") ?? str(i.data, "toolCallId");
-    const v = permissionCard(i.data).view;
-    if (tool && v.kind === "write" && v.diff) out.set(tool, v.diff);
-  }
-  return out;
-}
-
-/**
- * Where no write request carried a diff (the session allowed the edit without asking), the edit's own arguments as one:
- * the text it replaced and the text it put in its place (`old_str`/`new_str`), or a new file's text. Its line numbers
- * aren't the file's, so the view leaves them out.
- */
-export function editDiff(item: ToolItem): string | undefined {
-  const before = str(item.args, "old_str", true), after = str(item.args, "new_str", true);
-  const lines = (s: string, sign: string) => s.replace(/\n$/, "").split("\n").map(l => sign + l);
-  if (before !== undefined && after !== undefined) return ["@@ -1 +1 @@", ...lines(before, "-"), ...lines(after, "+")].join("\n");
-  const text = str(item.args, "file_text", true) ?? str(item.args, "content", true);
-  if (text !== undefined && item.tool.toLowerCase() === "create") return ["@@ -0,0 +1 @@", ...lines(text, "+")].join("\n");
-  return undefined;
-}
 
 export type { RequestItem };
+/** Kept here for the views that read it from the transcript's module. */
+export { editDiff };
