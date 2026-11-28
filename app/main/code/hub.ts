@@ -5,7 +5,7 @@
  *
  * What it holds whatever the SDK allows (§3 "Guards"), each failing closed: nothing starts, is read from the runtime or
  * is sent before consent (`hasConsent`), or while the feature is off (`settings.code.enabled`); the organisation's
- * policy can only tighten (chat-policy.ts: none at all under LOCKDOWN or with acting off, a mode it forbids refused
+ * policy can only tighten (policy.ts: none at all under LOCKDOWN or with acting off, a mode it forbids refused
  * with the mode that stays); nothing starts or is sent after a vault fill until Ember restarts; Stop (the kill
  * switch's "code" part) aborts every turn and background agent and refuses every request waiting; sign-out or another
  * account stops and lets go of every session; a window's RPC call passes the allow-list and the guards (guards.ts);
@@ -27,10 +27,10 @@ import { CODE_IPC, CODE_LIMITS, linkRefusal } from "../../shared/code";
 import type { AuditEntry } from "../policy/audit";
 import type { EmberPlace } from "../policy/ember-paths";
 import type { StopPart } from "../agent/killswitch";
-import type { ChatPolicy } from "../agent/chat-policy";
+import type { ChatPolicy } from "./policy";
 import type { ModelRedactor } from "../agent/redacting-client";
 import { friendlyError, type ServiceKind } from "../agent/presenter";
-import { protectedPath } from "../agent/coding-session";
+import { protectedPath } from "./paths";
 import { boundData, EventLog, eventRedactor } from "./events";
 import { CODE_REFUSALS, isInside, reachesEmberData, refuse, rpcFailure, rpcRefusal } from "./guards";
 import { FolderPathRefused, listFolder, readFolderFile } from "./folder";

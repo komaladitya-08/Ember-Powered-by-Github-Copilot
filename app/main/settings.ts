@@ -323,11 +323,6 @@ export const SettingsSchema = z.object({
       .default({ interactive: { version: 0, at: null }, assisted: { version: 0, at: null }, autopilot: { version: 0, at: null } }),
   }).default({ mode: "interactive", consent: { interactive: { version: 0, at: null }, assisted: { version: 0, at: null }, autopilot: { version: 0, at: null } } }),
   /**
-   * Native chat sessions (app/main/agent/chat-sessions.ts): Copilot SDK sessions in a folder of the user's with the
-   * SDK's own tools and permissions. Dormant until `native` is on: nothing is offered or started before.
-   */
-  chat: z.object({ native: z.boolean().default(false) }).default({ native: false }),
-  /**
    * Ember as a coding agent (docs/CODING-APP.md; app/main/code/): coding sessions on the Copilot SDK in its full
    * Copilot mode. Dormant until `enabled` is on: no coding runtime is started and the coding window's channels refuse.
    */

@@ -5,7 +5,7 @@
  * of request that blocks it, each answered once and cleared for every window with who answered.
  *
  * What it keeps beside the SDK, because the SDK has nothing for it: the organisation's policy as `managedSettings`
- * and as a cap on the permission modes (chat-policy.ts); the sandbox where this computer has one (Ember's data, the
+ * and as a cap on the permission modes (policy.ts); the sandbox where this computer has one (Ember's data, the
  * install and the policy denied to the tools, outbound network allowed where the sandbox can give it), checked with
  * `sandbox.getEnforcementStatus`, and where it has none the session runs without one and says so (`sandbox: "off"`);
  * a pre-tool hook that refuses any tool whose arguments name Ember's data (the only guard where there is no sandbox),
@@ -25,8 +25,8 @@ import path from "node:path";
 import type { CopilotClient, CopilotSession, PermissionRequestedData, ProviderConfig, SessionConfig, SessionEvent } from "@github/copilot-sdk";
 import type { CodeActor, CodeAgentMode, CodeAttachment, CodeEventEnvelope, CodePendingRequest, CodePermissionMode, CodeRequestKind, CodeSdkEvent } from "../../shared/code";
 import { CODE_LIMITS } from "../../shared/code";
-import { JUDGE_CONTEXT, STOPPED_DECISION, judgeApproves, wireApproval } from "../agent/chat-permission";
-import type { ChatPolicy } from "../agent/chat-policy";
+import { JUDGE_CONTEXT, STOPPED_DECISION, judgeApproves, wireApproval } from "./permission";
+import type { ChatPolicy } from "./policy";
 import type { ModelRedactor } from "../agent/redacting-client";
 import { boundData, boundEvent, eventRedactor, type EventLog, type TextRedact } from "./events";
 import { CODE_REFUSALS, reachesEmberData, type SessionPlace } from "./guards";

@@ -1,12 +1,11 @@
 /**
- * The one piece of host logic a native chat session adds to the SDK's permission system (chat-permission.ts): what a
- * request shows, which of the SDK's own decisions it offers, and the exact runtime result each choice becomes.
+ * The one piece of host logic a coding session adds to the SDK's permission system (code/permission.ts): which of the
+ * SDK's own decisions a request offers, and the exact runtime result each choice becomes.
  */
 
 import { describe, expect, it } from "vitest";
 import type { PermissionRequest, PermissionRequestedData } from "@github/copilot-sdk";
-import { NotOffered, assistedOf, judgeApproves, permissionChoices, permissionRequested, permissionView, runtimeDecision, wireApproval } from "../../app/main/agent/chat-permission";
-import { CHAT_LIMITS } from "../../app/shared/chat";
+import { CHAT_LIMITS, NotOffered, assistedOf, judgeApproves, permissionChoices, runtimeDecision, wireApproval } from "../../app/main/code/permission";
 
 const shell = (o: Partial<Extract<PermissionRequest, { kind: "shell" }>> = {}): PermissionRequest => ({
   kind: "shell", fullCommandText: "git status", intention: "Check the tree", commands: [{ identifier: "git status", readOnly: true }],
@@ -23,34 +22,7 @@ const other = { kind: "workflow", name: "w" } as unknown as PermissionRequest;
 const open = { standing: true };
 const held = { standing: false };
 
-describe("a chat permission request's display", () => {
-  it("shows a command's text, intention, commands, paths, URLs and warning", () => {
-    expect(permissionView(shell({ warning: "Writes outside", hasWriteFileRedirection: true }))).toEqual({
-      kind: "shell", command: "git status", intention: "Check the tree", commands: [{ identifier: "git status", readOnly: true }],
-      paths: ["/w/a.txt"], urls: ["https://example.com/"], writesFiles: true, warning: "Writes outside",
-    });
-  });
-
-  it("shows each other kind by its own fields", () => {
-    expect(permissionView(write())).toEqual({ kind: "write", file: "/w/a.txt", intention: "Create file", diff: "+hello" });
-    expect(permissionView(read)).toEqual({ kind: "read", path: "/w/docs/a.txt", intention: "Read file" });
-    expect(permissionView(url)).toEqual({ kind: "url", url: "https://docs.example.com/page", intention: "Fetch" });
-    expect(permissionView(mcp)).toEqual({ kind: "mcp", server: "files", tool: "list", title: "List files", readOnly: true, args: '{"dir":"/w"}' });
-    expect(permissionView(memory)).toEqual({ kind: "memory", fact: "Uses tabs", subject: "style" });
-    expect(permissionView(custom)).toEqual({ kind: "custom-tool", tool: "probe", description: "A probe", args: '{"n":1}' });
-    expect(permissionView(hook)).toEqual({ kind: "hook", tool: "bash", message: "Confirm?" });
-    expect(permissionView(other)).toEqual({ kind: "other", sdkKind: "workflow" });
-  });
-
-  it("cuts a diff longer than the page takes and says so", () => {
-    const cut = { truncated: false };
-    const view = permissionView(write({ diff: "x".repeat(CHAT_LIMITS.diff + 10) }), cut);
-    expect(view.kind === "write" && view.diff.length).toBe(CHAT_LIMITS.diff);
-    expect(cut.truncated).toBe(true);
-  });
-});
-
-describe("the SDK decisions a chat request offers", () => {
+describe("the SDK decisions a coding session's request offers", () => {
   it("offers a session approval for a command or a write only where the request says it can be offered", () => {
     expect(permissionChoices(shell(), open)).toEqual(["approve-once", "approve-for-session", "reject"]);
     expect(permissionChoices(shell({ canOfferSessionApproval: false }), open)).toEqual(["approve-once", "reject"]);
@@ -122,12 +94,5 @@ describe("the SDK's assisted-approval judge", () => {
     expect(judgeApproves(data({ recommendation: "approve" }))).toBe(true);
     for (const recommendation of ["requireApproval", "excluded", "error"]) expect(judgeApproves(data({ recommendation }))).toBe(false);
     expect(judgeApproves(data({ recommendation: "approve" }, shell({ managedApprovalRequired: true })))).toBe(false);
-  });
-
-  it("is passed to Home with the request, its choices and whether anything was cut", () => {
-    const event = permissionRequested("ember-chat-1", { ...data({ recommendation: "requireApproval", reason: "Writes" }), permissionRequest: shell({ requestSandboxBypass: true, requestSandboxBypassReason: "needs net" }) } as PermissionRequestedData, open);
-    expect(event).toMatchObject({ session: "ember-chat-1", type: "permission-requested", requestId: "r1", toolCallId: "call_1", managed: false, sandboxBypass: "needs net",
-      choices: ["approve-once", "approve-for-session", "reject"], assisted: { recommendation: "requireApproval", reason: "Writes" }, truncated: false });
-    expect(JSON.parse(JSON.stringify(event))).toEqual(event);
   });
 });

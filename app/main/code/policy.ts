@@ -1,17 +1,17 @@
 /**
- * The organisation's policy (app/main/admin.ts) as a native chat session takes it: the SDK's own `managedSettings`
+ * The organisation's policy (app/main/admin.ts) as a coding session takes it: the SDK's own `managedSettings`
  * where the SDK has a counterpart, the permission modes the policy leaves open, and whether a person may approve for
  * longer than once. It can only tighten (the policy's rule): a policy that can't be used, or one that turns acting
- * off, allows no chat session at all. A field the SDK has nothing for is left out here, never guessed at (the
+ * off, allows no coding session at all. A field the SDK has nothing for is left out here, never guessed at (the
  * neverLook list, models, the actions-a-minute limit, screenshots, memory, SSH, WSL and the rest): the registry and
- * the report that introduced this say which. Pure.
+ * the report that introduced this say which. Pure. Moved here from the retired native chat (agent/chat-policy.ts).
  */
 
 import type { ManagedSettings } from "@github/copilot-sdk";
 import { commandMode, type LoadedAdminPolicy } from "../admin";
-import { CHAT_PERMISSION_MODES, type ChatPermissionMode } from "../../shared/chat";
+import { CHAT_PERMISSION_MODES, type ChatPermissionMode } from "./permission";
 
-/** What the organisation's policy makes of a chat session. */
+/** What the organisation's policy makes of a coding session. */
 export interface ChatPolicy {
   /** Passed to the SDK as the session's `managedSettings` (on create and again on every resume). */
   managedSettings: ManagedSettings;
@@ -29,7 +29,7 @@ export interface ChatPolicy {
 export const ASK_EVERYTHING = ["Shell", "Read", "Write", "Mcp(*)", "CustomTool(*)"] as const;
 
 /**
- * The chat policy under `loaded`, or null when the organisation allows no chat session: its policy couldn't be used
+ * The policy for coding sessions under `loaded`, or null when the organisation allows none: its policy couldn't be used
  * (LOCKDOWN), it changed while Ember ran (held until a restart), or it turned acting off (`features.actions: false`).
  *
  * - `approvals.maxMode` caps the SDK's modes as it caps Ember's: Interactive allows only manual, Assisted adds

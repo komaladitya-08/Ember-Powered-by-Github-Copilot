@@ -12,7 +12,7 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { codingWorkspace, protectedPath } from "../agent/coding-session";
+import { codingWorkspace, protectedPath } from "./paths";
 import { isInside } from "./guards";
 
 /** Runs git with `args` in `cwd`; resolves with its standard output, rejects when it fails or takes too long. */

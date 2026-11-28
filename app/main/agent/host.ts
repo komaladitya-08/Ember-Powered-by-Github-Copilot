@@ -1053,9 +1053,9 @@ export class AgentHost {
   }
 
   /**
-   * How a native chat session (chat-sessions.ts) signs in: the conversation's own model service and its worker's
-   * model, only while Copilot is ready (null otherwise). The token goes with each chat session, never to a runtime's
-   * environment (chat-runtime.ts).
+   * How a coding session (app/main/code/hub.ts) signs in: the conversation's own model service and its worker's
+   * model, only while Copilot is ready (null otherwise). The token goes with each session, never to a runtime's
+   * environment (code/runtime-options.ts).
    */
   chatAccess(): { gitHubToken?: string; provider?: ProviderConfig; model?: string; service: ServiceKind } | null {
     if (this.status.phase !== "ready") return null;

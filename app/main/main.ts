@@ -133,11 +133,7 @@ import { VaultService, registerVaultHomeIpc } from "./vault/service";
 import { VaultRedactor } from "./vault/redact";
 import { VAULT_IPC } from "../shared/vault";
 import { registerApprovalsIpc } from "./approvals-ipc";
-import { registerChatIpc } from "./chat-ipc";
-import { ChatSessions } from "./agent/chat-sessions";
-import { ChatUnavailable } from "./agent/chat-session";
-import { ChatRuntime } from "./agent/chat-runtime";
-import { chatPolicy } from "./agent/chat-policy";
+import { chatPolicy } from "./code/policy";
 import { CodeRuntime } from "./code/runtime";
 import { CodeHub } from "./code/hub";
 import { CodeWindows, registerCodeIpc } from "./code/ipc";
@@ -147,7 +143,7 @@ import { firstRunAllowsVoice } from "../shared/first-run";
 import { EXTENSIONS_SEAL_FILE, ExtensionSeal } from "./extensions/seal";
 import { PROVIDER_SEAL_FILE, ProviderRecord, ProviderSeal, type ProviderRecordDeps } from "./provider-record";
 import { PROVIDER_KEY_FILE, ProviderKeyStore, activeProvider, userProviderInForce, checkAgain, createProviderService, ownProviderAuth, providerSummary, providerWaitingHost, redactingLogger, type ActiveProvider, type FetchLike } from "./provider";
-import { CHAT_IPC, PROVIDER_IPC } from "../shared/ipc";
+import { PROVIDER_IPC } from "../shared/ipc";
 import { APPROVALS_IPC, modeCardVersion, modeRank } from "../shared/approvals";
 import { recentLimit, voiceHoldsLive, type VoiceStatus } from "../shared/ipc";
 import { CODE_IPC } from "../shared/code";
@@ -1580,7 +1576,6 @@ function start(): void {
   let learningRef: MemoryLearning | null = null;
   let betterRecallRef: BetterRecall | null = null;
   let vaultRef: VaultService | null = null;
-  let chatRef: ChatSessions | null = null;
   let codeRef: CodeHub | null = null;
   /** The coding windows (app/main/code/ipc.ts): the window's creator registers its webContents; until then every sender is refused. */
   const codeWindows = new CodeWindows(isTrustedSender);
@@ -1642,8 +1637,6 @@ function start(): void {
     { name: "extensions", stop: () => extensionsRef?.stopPart().stop() },
     // The vault's Secure Form closes, and nothing more is asked in it.
     { name: "vault", stop: () => vaultRef?.stopPart().stop() },
-    // Every native chat's turn ends, its background agents are cancelled and its waiting requests rejected.
-    { name: "chat", stop: () => chatRef?.stopAll() },
     // Every coding session's turn ends, its background agents are cancelled and its waiting requests refused.
     { name: "code", stop: () => codeRef?.stopAll() },
     // The user's take-over of the desk ends too (its keys are released).
@@ -2511,9 +2504,7 @@ function start(): void {
     // The vault goes whole with the account, at once and whatever fails below: its open form closes, a Save still
     // being sealed keeps nothing, and its file is removed.
     const vaultGone = vault.forgetAll();
-    // Every native chat stops and is let go: each was opened under the sign-in that ends here.
-    void chatRef?.accountEnded();
-    // Every coding session stops and is let go too.
+    // Every coding session stops and is let go: each was opened under the sign-in that ends here (not erased).
     void codeRef?.accountEnded();
     // While still connected: delete this account's conversation so the next sign-in starts fresh.
     try {
@@ -3638,41 +3629,6 @@ function start(): void {
     const provider = fixedProvider;
     const runtime = locateRuntime({ appPath: app.getAppPath(), resourcesPath: process.resourcesPath, env: app.isPackaged ? {} : process.env, runtimeId: sys.paths.runtimeId, exe: sys.paths.runtimeExe });
     if (!runtime.exists) log.error("agent.runtime_missing", { path: runtime.path });
-    // Native chat sessions (app/main/agent/chat-sessions.ts): dormant until settings.chat.native is on, in a tokenless
-    // runtime of their own, behind consent, the organisation's policy and the kill switch's "chat" part.
-    const chatRuntime = new ChatRuntime({ userData, runtimePath: runtime.path, env: process.env, redact: vaultRedactor });
-    const chat = chatRef = new ChatSessions({
-      hasConsent: () => consented(), enabled: () => settings.get().chat.native, policy: () => chatPolicy(admin),
-      vaultFilled: () => vaultRedactor.active, access: () => agent?.chatAccess() ?? null, client: () => chatRuntime.client(),
-      protectedPaths: () => emberPathsOf({ os: platform.os, userData, resourcesPath: process.resourcesPath, packaged: app.isPackaged, env: process.env, emberPaths: emberOwnPaths }),
-      audit: () => audit, emit: event => sendToHome(CHAT_IPC.event, event), log: log.child("chat"), redact: vaultRedactor,
-    });
-    settings.onChange(() => { void chat.changed(); });
-    app.on("will-quit", () => { void chat.dispose().finally(() => chatRuntime.stop()); });
-    // Home's chat channels: the settings window's own page only, as guard. A new chat's folder comes from main's own
-    // picker, never from the page.
-    registerChatIpc(ipcMain, event => {
-      const url = event.senderFrame?.url ?? "";
-      return isTrustedSender(url) && !!home && !home.isDestroyed() && event.sender === home.webContents;
-    }, {
-      list: () => chat.list(),
-      create: async name => {
-        const why = chat.refusal();
-        if (why) throw new ChatUnavailable(why);
-        const owner = home;
-        if (!owner || owner.isDestroyed()) return null;
-        const selected = await dialog.showOpenDialog(owner, { properties: ["openDirectory"] });
-        if (selected.canceled || selected.filePaths.length !== 1) return null;
-        return chat.create(selected.filePaths[0], name);
-      },
-      resume: id => chat.resume(id),
-      send: (id, text) => chat.send(id, text),
-      decide: (id, requestId, decision) => chat.decide(id, requestId, decision),
-      answer: (id, requestId, answer, wasFreeform) => chat.answer(id, requestId, answer, wasFreeform),
-      setPermissionMode: (id, mode) => chat.setPermissionMode(id, mode),
-      setAgentMode: (id, mode) => chat.setAgentMode(id, mode),
-      stop: id => chat.stop(id),
-    }, { log: log.child("chat") });
     // Coding sessions (app/main/code/, docs/CODING-APP.md): dormant until settings.code.enabled is on, in a tokenless
     // runtime of their own in the SDK's full Copilot mode, behind consent, the organisation's policy and the kill
     // switch's "code" part. Folders and files come only from main's own pickers, owned by the coding window.
@@ -4173,8 +4129,7 @@ function start(): void {
       // Another account signed in: its conversation went, and with it what the ask box remembers (as at sign-out).
       onAccountChanged: () => {
         askHistory = []; forgetSessionWords(); forgetProject("all");
-        // Native chats were opened under the account before: they stop and are let go (as at sign-out).
-        void chatRef?.accountEnded();
+        // Coding sessions were opened under the account before: they stop and are let go (as at sign-out).
         void codeRef?.accountEnded();
       },
       // A reminder the user set is due (reminders.ts): said too when replies are spoken, and a notification while away.

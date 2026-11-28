@@ -228,7 +228,6 @@ export const CONSENT_SOURCES: Readonly<Record<ConsentPoint["icon"], readonly str
 
 /** Each CONSENT_CHANGES line beside the full text's words it shortens (home-welcome.test.ts checks every pair against the page). */
 export const CONSENT_CHANGE_SOURCES: Readonly<Record<number, readonly string[]>> = {
-  16: ["are off until you turn on “Chat with Copilot in a folder” in Projects", "it can read and change files there and run commands, asking first as the chat's permission mode says, and what it reads, the commands' output included, goes to your model service", "Ember keeps these chats on this computer, in its data folder, so you can open them again after it restarts."],
   13: ["If you choose Save projects, Ember encrypts project names, goals and session outcomes on this computer until you choose Forget saved projects or Forget everything. Opening a checkpoint never resumes work."],
   2: ["it keeps your voiceprint and keeps refining it from requests it is sure are yours", "it keeps the words you correct"],
   3: ["or choose Listen once for one request"],

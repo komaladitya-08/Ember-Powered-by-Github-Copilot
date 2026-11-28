@@ -4,7 +4,7 @@
  * an MCP sign-in, sampling) is opened from its SDK `*.requested` event, answered once through `respond` with the SDK's
  * own result shape for its kind, and cleared for every window with who answered. Which SDK call each answer becomes is
  * decided here (`answerCall`), from the request as the runtime sent it, never from a window's words alone: a
- * permission's decision is built from the request (chat-permission.ts `runtimeDecision`, plus approve-for-location),
+ * permission's decision is built from the request (permission.ts `runtimeDecision`, plus approve-for-location),
  * a question's answer must be one of its choices unless it takes free text, a plan's selected action one it offered.
  * Pure: no SDK calls, no I/O.
  */
@@ -12,8 +12,8 @@
 import { z } from "zod";
 import type { PermissionRequest } from "@github/copilot-sdk";
 import { CODE_LIMITS, type CodeActor, type CodePendingRequest, type CodeRequestKind } from "../../shared/code";
-import { CHAT_DECISIONS, CHAT_LIMITS, type ChatDecisionKind } from "../../shared/chat";
-import { NotOffered, permissionChoices, runtimeDecision, type PermissionDecision } from "../agent/chat-permission";
+import { CHAT_DECISIONS, CHAT_LIMITS, type ChatDecisionKind } from "./permission";
+import { NotOffered, permissionChoices, runtimeDecision, type PermissionDecision } from "./permission";
 
 /** The SDK event that opens each kind of request. */
 export const REQUEST_EVENTS: Readonly<Record<string, CodeRequestKind>> = {

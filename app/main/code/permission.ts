@@ -1,14 +1,47 @@
 /**
- * The one piece of host logic the Copilot SDK leaves to the host in a native chat session: what a permission request
- * shows a person, which of the SDK's own decisions it may be answered with, and the exact runtime result a person's
- * choice becomes. Nothing here decides for anyone (owner decision: "GitHub Copilot SDK first"): a request waits for
- * the person, except where the SDK itself decided (allow-all and its rules never raise one, and `resolvedByHook` is
- * the SDK's) and where the SDK's assisted-approval judge recommends approving it, which is approved once and marked
- * as the judge's. Ember's classifier, PolicyEngine and Confirmer are not in this path. Pure: no SDK calls, no I/O.
+ * The one piece of host logic the Copilot SDK leaves to the host in a coding session's permission request: which of
+ * the SDK's own decisions it may be answered with, and the exact runtime result a person's choice becomes. Nothing here
+ * decides for anyone (owner decision: "GitHub Copilot SDK first"): a request waits for the person, except where the SDK
+ * itself decided and where the SDK's assisted-approval judge recommends approving it, which is approved once and
+ * marked as the judge's. Ember's classifier, PolicyEngine and Confirmer are not in this path. Pure: no SDK calls, no
+ * I/O. Moved here from the retired native chat (app/main/agent/chat-permission.ts, 28 November 2026).
  */
 
 import type { CopilotSession, PermissionDecisionContext, PermissionRequest, PermissionRequestedData } from "@github/copilot-sdk";
-import { CHAT_LIMITS, type ChatAssisted, type ChatDecision, type ChatDecisionKind, type ChatPermissionRequested, type ChatPermissionView } from "../../shared/chat";
+
+/** The SDK's permission modes (`session.rpc.permissions.setMode`). */
+export const CHAT_PERMISSION_MODES = ["manual", "assisted", "allow-all"] as const;
+export type ChatPermissionMode = (typeof CHAT_PERMISSION_MODES)[number];
+
+/** The SDK's decisions a person may choose for a permission request, as the runtime names them. */
+export const CHAT_DECISIONS = [
+  "approve-once", "approve-for-session", "approve-read-only-for-session", "approve-for-location", "approve-permanently", "reject",
+] as const;
+export type ChatDecisionKind = (typeof CHAT_DECISIONS)[number];
+
+/** A person's answer to a permission request: one of the request's choices, and for a rejection what the model is told. */
+export interface ChatDecision {
+  kind: ChatDecisionKind;
+  /** With "reject" only: the person's words to the model (at most CHAT_LIMITS.feedback characters). */
+  feedback?: string;
+}
+
+/** The SDK's assisted-approval judge's note on a request (only in assisted mode). */
+export interface ChatAssisted {
+  recommendation: "approve" | "requireApproval" | "excluded" | "error";
+  reason?: string;
+  model?: string;
+}
+
+/** The most main takes from a window of each kind of text. */
+export const CHAT_LIMITS = {
+  /** A rejection's words to the model. */
+  feedback: 2_000,
+  /** An answer to the model's question. */
+  answer: 10_000,
+  /** Any other text. */
+  text: 20_000,
+} as const;
 
 /** A decision as the runtime takes it (`session.rpc.permissions.handlePendingPermissionRequest`'s `result`). */
 export type PermissionDecision = Parameters<CopilotSession["rpc"]["permissions"]["handlePendingPermissionRequest"]>[0]["result"];
@@ -19,12 +52,9 @@ export interface ChatPermissionContext {
   standing: boolean;
 }
 
-/** Text cut to `max` characters, noting that it was cut. */
-function capped(text: unknown, max: number, cut: { truncated: boolean }): string {
-  const s = typeof text === "string" ? text : text === undefined || text === null ? "" : JSON.stringify(text) ?? "";
-  if (s.length <= max) return s;
-  cut.truncated = true;
-  return s.slice(0, max);
+/** Text cut to `max` characters. */
+function capped(text: string, max: number): string {
+  return text.length <= max ? text : text.slice(0, max);
 }
 
 /** The folder a path is in, by either separator (OS-neutral: the runtime's own paths). */
@@ -37,32 +67,6 @@ function folderOf(p: string): string | null {
 /** A URL's host, or null when it has none. */
 function hostOf(url: string): string | null {
   try { return new URL(url).hostname || null; } catch { return null; }
-}
-
-/** The display fields of `request`, by the SDK's kind, with every text capped. */
-export function permissionView(request: PermissionRequest, cut: { truncated: boolean } = { truncated: false }): ChatPermissionView {
-  const t = (v: unknown, max: number = CHAT_LIMITS.text) => capped(v, max, cut);
-  switch (request.kind) {
-    case "shell":
-      return {
-        kind: "shell", command: t(request.fullCommandText), intention: t(request.intention),
-        commands: (request.commands ?? []).slice(0, 50).map(c => ({ identifier: t(c.identifier), readOnly: c.readOnly === true })),
-        paths: (request.possiblePaths ?? []).slice(0, 50).map(p => t(p)), urls: (request.possibleUrls ?? []).slice(0, 50).map(u => t(u.url)),
-        writesFiles: request.hasWriteFileRedirection === true, ...(request.warning ? { warning: t(request.warning) } : {}),
-      };
-    case "write": return { kind: "write", file: t(request.fileName), intention: t(request.intention), diff: t(request.diff, CHAT_LIMITS.diff) };
-    case "read": return { kind: "read", path: t(request.path), intention: t(request.intention) };
-    case "url": return { kind: "url", url: t(request.url), intention: t(request.intention) };
-    case "mcp":
-      return { kind: "mcp", server: t(request.serverName), tool: t(request.toolName), title: t(request.toolTitle), readOnly: request.readOnly === true,
-        ...(request.args !== undefined ? { args: t(request.args) } : {}) };
-    case "memory":
-      return { kind: "memory", fact: t(request.fact), ...(request.subject ? { subject: t(request.subject) } : {}), ...(request.action ? { action: t(request.action) } : {}) };
-    case "custom-tool":
-      return { kind: "custom-tool", tool: t(request.toolName), description: t(request.toolDescription), ...(request.args !== undefined ? { args: t(request.args) } : {}) };
-    case "hook": return { kind: "hook", tool: t(request.toolName), ...(request.hookMessage ? { message: t(request.hookMessage) } : {}) };
-    default: return { kind: "other", sdkKind: t((request as { kind?: unknown }).kind ?? "unknown", 64) };
-  }
 }
 
 /** Does managed policy (the organisation's) require an explicit decision for this request? */
@@ -98,9 +102,8 @@ export function assistedOf(data: Pick<PermissionRequestedData, "permissionReques
   if (!a || typeof a !== "object") return undefined;
   const rec = a.recommendation;
   if (rec !== "approve" && rec !== "requireApproval" && rec !== "excluded" && rec !== "error") return undefined;
-  const cut = { truncated: false };
-  return { recommendation: rec, ...(typeof a.reason === "string" ? { reason: capped(a.reason, CHAT_LIMITS.text, cut) } : {}),
-    ...(typeof a.model === "string" ? { model: capped(a.model, 200, cut) } : {}) };
+  return { recommendation: rec, ...(typeof a.reason === "string" ? { reason: capped(a.reason, CHAT_LIMITS.text) } : {}),
+    ...(typeof a.model === "string" ? { model: capped(a.model, 200) } : {}) };
 }
 
 /**
@@ -111,27 +114,13 @@ export function judgeApproves(data: Pick<PermissionRequestedData, "permissionReq
   return assistedOf(data)?.recommendation === "approve" && !managedApproval(data.permissionRequest);
 }
 
-/** The event Home is sent for a request waiting for a person. */
-export function permissionRequested(session: string, data: PermissionRequestedData & { promptRequest?: unknown }, ctx: ChatPermissionContext): ChatPermissionRequested {
-  const cut = { truncated: false };
-  const request = permissionView(data.permissionRequest, cut);
-  const r = data.permissionRequest as { toolCallId?: unknown; requestSandboxBypass?: unknown; requestSandboxBypassReason?: unknown };
-  const assisted = assistedOf(data);
-  return {
-    session, type: "permission-requested", requestId: data.requestId, ...(typeof r.toolCallId === "string" ? { toolCallId: r.toolCallId } : {}),
-    request, managed: managedApproval(data.permissionRequest),
-    ...(r.requestSandboxBypass === true ? { sandboxBypass: capped(r.requestSandboxBypassReason ?? "", CHAT_LIMITS.text, cut) } : {}),
-    choices: permissionChoices(data.permissionRequest, ctx), ...(assisted ? { assisted } : {}), truncated: cut.truncated,
-  };
-}
-
 /** Thrown when a decision isn't one this request offers: nothing is sent to the runtime. */
 export class NotOffered extends Error {
   constructor() { super("That choice isn't offered for this request."); }
 }
 
 /**
- * The exact runtime result a person's choice becomes, built from the request itself (never from the page): the
+ * The exact runtime result a person's choice becomes, built from the request itself (never from the window): the
  * session approval's command identifiers or kind, the read's folder, the URL's domain. A choice the request doesn't
  * offer throws NotOffered. This is the one place the SDK's typed `approved` becomes the runtime's `approve-once`: the
  * runtime's built-in tools take `approve-once` (runtime 1.0.97), custom tools the SDK's documented `approved`.

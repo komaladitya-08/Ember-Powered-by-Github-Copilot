@@ -33,7 +33,7 @@ import type { TargetId } from "./targets";
  * native Copilot chat reads and changes files in a folder they choose and runs commands there, asking as the chat's
  * permission mode says, sends what it reads to the model service, and its sessions are kept in the data folder's
  * `chat` directory between runs, where Ember otherwise deletes Copilot's state at quit (owner decision: "GitHub
- * Copilot SDK first").
+ * Copilot SDK first"). Retired with Home's chats on 28 November 2026: its line went too.
  */
 export const CONSENT_VERSION = 16;
 
@@ -43,7 +43,6 @@ export const CONSENT_VERSION = 16;
  * Ember starts" says (home-welcome.test.ts pairs every line with the full text's words). A bump adds its line here.
  */
 export const CONSENT_CHANGES: Readonly<Record<number, string>> = {
-  16: "If you turn on “Chat with Copilot in a folder” in Projects, a chat can read and change files in the folder you choose and run commands there, asking first as its permission mode says, and what it reads goes to your model service. I keep those chats on this computer so you can open them again after I restart.",
   13: "If you choose Save projects, I encrypt project names, goals and session outcomes on this computer until you choose Forget saved projects or Forget everything. Opening a checkpoint never resumes work.",
   2: "If you teach me your voice, I keep refining your voiceprint from requests I'm sure are yours, and I keep the words you correct.",
   3: "Listen once can open the microphone for one request while “Hey Ember” is off.",
@@ -59,10 +58,11 @@ export const CONSENT_CHANGES: Readonly<Record<number, string>> = {
 };
 
 /**
- * Versions whose change was for a feature since retired (14 and 15: the isolated-copy coding path and its saved drafts,
- * retired on 28 November 2026): nothing of it is left to tell a returning user, so they have no line.
+ * Versions whose change was for a feature since retired (14 and 15: the isolated-copy coding path and its saved drafts;
+ * 16: Home's native chats; both retired on 28 November 2026): nothing of it is left to tell a returning user, so they
+ * have no line.
  */
-export const RETIRED_CONSENT_CHANGES = [14, 15] as const;
+export const RETIRED_CONSENT_CHANGES = [14, 15, 16] as const;
 
 /** The changes since the version the user agreed to (`agreed`), oldest first: none for a first agreement (0) or a current one. */
 export function consentChangesSince(agreed: number): string[] {

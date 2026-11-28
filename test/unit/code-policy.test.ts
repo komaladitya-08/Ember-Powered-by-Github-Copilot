@@ -1,22 +1,22 @@
 /**
- * The organisation's policy as a native chat session takes it (chat-policy.ts): the SDK's managedSettings where it has
+ * The organisation's policy as a coding session takes it (code/policy.ts): the SDK's managedSettings where it has
  * a counterpart, the permission modes left open, and whether a person may approve for longer than once.
  */
 
 import { describe, expect, it } from "vitest";
 import { AdminPolicySchema, heldUntilRestart, lockedDown, type LoadedAdminPolicy } from "../../app/main/admin";
-import { ASK_EVERYTHING, chatPolicy } from "../../app/main/agent/chat-policy";
+import { ASK_EVERYTHING, chatPolicy } from "../../app/main/code/policy";
 
 const file = (policy: Record<string, unknown>): LoadedAdminPolicy => ({ policy: AdminPolicySchema.parse(policy), source: "/etc/ember/policy.json" });
 const none: LoadedAdminPolicy = { policy: AdminPolicySchema.parse({}), source: null };
 const ON = { commands: { local: "on" } };
 
-describe("the organisation's policy for native chats", () => {
+describe("the organisation's policy for coding sessions", () => {
   it("adds nothing without a policy file: every SDK mode is open and standing approvals are offered", () => {
     expect(chatPolicy(none)).toEqual({ managedSettings: {}, permissionModes: ["manual", "assisted", "allow-all"], standing: true });
   });
 
-  it("allows no chat at all under LOCKDOWN, a policy held until a restart, or with acting off", () => {
+  it("allows no coding session at all under LOCKDOWN, a policy held until a restart, or with acting off", () => {
     expect(chatPolicy(lockedDown("/etc/ember/policy.json", "broken"))).toBeNull();
     expect(chatPolicy(heldUntilRestart(none))).toBeNull();
     expect(chatPolicy(file({ ...ON, features: { actions: false } }))).toBeNull();
