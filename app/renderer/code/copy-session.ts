@@ -29,6 +29,16 @@ export function turnWords(t: { ms: number | null; stopped: boolean; files: numbe
   return { lead, files: t.files ? changesCapsule(t.files, t.added, t.removed, t.counted) : "", clock };
 }
 
+// ───── Trying a failed turn again ─────
+export const TRY_AGAIN = "Try again";
+export const SEND_AGAIN = "Send again";
+/** Said beside the button: what sending again does (and doesn't). */
+export function retryNote(changed: boolean, attachments: number): string {
+  const files = changed ? "This turn changed files before it stopped: sending your message again starts from them as they are now." : "";
+  const att = attachments ? `${attachments === 1 ? "Its attachment isn't" : "Its attachments aren't"} sent again.` : "";
+  return [files, att].filter(Boolean).join(" ");
+}
+
 // ───── A command's output ─────
 /** The button between a long output's first and last lines, which shows the rest. */
 export function moreLines(n: number): string { return `… ${n.toLocaleString("en-GB")} more ${n === 1 ? "line" : "lines"}`; }

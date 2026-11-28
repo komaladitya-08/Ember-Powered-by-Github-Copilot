@@ -7,7 +7,7 @@ import * as copy from "../../app/renderer/code/copy-session";
 import { currentTodo } from "../../app/renderer/code/lane";
 import type { Todo } from "../../app/renderer/code/plan-model";
 import type { Item, ToolItem } from "../../app/renderer/code/transcript";
-import { changesIn, editDiff, lastTurn, spanOf, turnSummaries } from "../../app/renderer/code/turns";
+import { changesIn, editDiff, lastTurn, retryOf, spanOf, turnSummaries } from "../../app/renderer/code/turns";
 
 let n = 0;
 const tool = (o: Partial<ToolItem>): ToolItem => ({ kind: "tool", key: `k${++n}`, toolCallId: `c${n}`, tool: "edit", args: null, output: "", outputCut: false, lastSequence: -1, state: "done", fileEdits: [], ...o });
@@ -66,6 +66,26 @@ describe("a finished turn's summary", () => {
   it("words it", () => {
     expect(copy.turnWords({ ms: 125_000, stopped: false, files: 3, added: 12, removed: 4, counted: true }, "12:25")).toEqual({ lead: "Worked for 2 min 5 s", files: "3 files changed +12 −4", clock: "12:25" });
     expect(copy.turnWords({ ms: 40_000, stopped: true, files: 0, added: 0, removed: 0, counted: false }, "")).toEqual({ lead: "Stopped after 40 s", files: "", clock: "" });
+  });
+});
+
+describe("trying a failed turn again", () => {
+  const err = (): Item => ({ kind: "problem", key: `p${++n}`, level: "error", message: "429" });
+  it("offers the last message again for the error that ended the last turn, not while a turn runs", () => {
+    const p = err();
+    const top = [you("first"), err(), you("Make it configurable"), tool({ tool: "view" }), p];
+    expect(retryOf(top, false, new Map())).toEqual({ problemKey: p.key, text: "Make it configurable", attachments: 0, changed: false });
+    expect(retryOf(top, true, new Map())).toBeNull();
+    // An older turn's error offers nothing.
+    expect(retryOf([you("a"), err(), you("b"), tool({ tool: "view" })], false, new Map())).toBeNull();
+  });
+
+  it("says Send again where the turn changed files, and that attachments aren't sent again", () => {
+    const edit = tool({ args: { path: "/a", old_str: "x", new_str: "y" }, fileEdits: [{ path: "/a", kind: "edit" }] });
+    expect(retryOf([you("go"), edit, err()], false, new Map())?.changed).toBe(true);
+    expect(copy.retryNote(true, 0)).toBe("This turn changed files before it stopped: sending your message again starts from them as they are now.");
+    expect(copy.retryNote(false, 2)).toBe("Its attachments aren't sent again.");
+    expect(copy.retryNote(false, 0)).toBe("");
   });
 });
 

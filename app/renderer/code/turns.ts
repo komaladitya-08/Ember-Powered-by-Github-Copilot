@@ -99,6 +99,23 @@ export function turnSummaries(top: readonly Item[], all: readonly Item[], busy: 
   return out;
 }
 
+/**
+ * What the last turn's error offers (P1-8: opencode's retry, Cline's failed request): sending the person's message
+ * again (its words; attachments can't be sent again from here), only for the error that ended the last turn, and not
+ * while a turn runs. `changed`: the turn changed files before it stopped, so the button says "Send again".
+ */
+export function retryOf(top: readonly Item[], busy: boolean, diffs: ReadonlyMap<string, string>): { problemKey: string; text: string; attachments: number; changed: boolean } | null {
+  if (busy) return null;
+  let u = -1;
+  for (let n = top.length - 1; n >= 0; n--) { const i = top[n]; if (i.kind === "user" && !i.owner) { u = n; break; } }
+  if (u < 0) return null;
+  const user = top[u] as Extract<Item, { kind: "user" }>;
+  const after = top.slice(u + 1);
+  const problem = [...after].reverse().find(i => i.kind === "problem" && i.level === "error");
+  if (!problem || !user.text.trim()) return null;
+  return { problemKey: problem.key, text: user.text, attachments: user.attachments.length, changed: changesIn(after, diffs).files.length > 0 };
+}
+
 /** How long some items took, from the first's start to the last's end (null where the events carry no times). */
 export function spanOf(items: readonly Item[], startedAt?: string): number | null {
   let from = startedAt ? Date.parse(startedAt) : NaN, to = NaN;

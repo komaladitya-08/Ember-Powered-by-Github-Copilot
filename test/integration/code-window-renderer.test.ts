@@ -408,6 +408,9 @@ describe.skipIf(gate)("the coding window", () => {
     // Each finished turn ends with its summary; its files open Changes.
     const sum = log.locator(".turn-sum").first();
     expect(await sum.innerText()).toMatch(/^Worked for \d+ min( \d+ s)? · 4 files changed \+\d+ −\d+ · \d{1,2}:\d{2}( [AP]M)?$/);
+    // The error that ended the last turn offers the message again.
+    await log.locator(".problem.error").getByRole("button", { name: "Try again" }).click();
+    await expect.poll(() => calls(page)).toContain("send:s-long:-:Make the limit configurable per plan, and document it.");
     await sum.getByRole("button", { name: "Review the 4 changed files in Changes" }).click();
     await expect.poll(() => page.getByRole("tab", { name: "Changes" }).getAttribute("aria-selected")).toBe("true");
     expect(page.errors).toEqual([]);

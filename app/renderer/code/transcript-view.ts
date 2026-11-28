@@ -17,16 +17,16 @@ import {
   agentState, agentWork, asksSaid, attachedNames, earlierItems, eventSummary, hookWords, noteWords, notSent, outputLabel, pathTail, problemLead, remedy,
   replySaid, sessionTitle, toolEnd, toolShape, toolTitle, transcriptEmpty,
 } from "./copy";
-import { ANSWER_IT, COPY_REPLY, COPY_REPLY_LABEL, MESSAGE_ACTIONS, agentModel, answerLabel, jumpWords, moreLines, reviewLabel, turnWords, waitingLine } from "./copy-session";
+import { ANSWER_IT, COPY_REPLY, COPY_REPLY_LABEL, MESSAGE_ACTIONS, agentModel, answerLabel, jumpWords, moreLines, retryNote, reviewLabel, SEND_AGAIN, TRY_AGAIN, turnWords, waitingLine } from "./copy-session";
 import { FOLLOWING, UP_KEYS, atEnd, detach, grew, reattach, type Follow } from "./follow";
 import { FOCUS_DOCK_EVENT } from "./dock";
 import { menuButton } from "./menu";
 import { EDIT_MESSAGE_EVENT, OPEN_TAB_EVENT, REWIND_AT_EVENT, messageActions, type MessageAction } from "./message-actions";
 import { diffView } from "./diff-view";
-import { copyText, el, setText } from "./dom";
+import { copyText, el, idPart, setText } from "./dom";
 import { streamBlocks } from "./markdown";
 import { copyTarget, linkTarget, markdownNodes } from "./markdown-dom";
-import { diffsByTool, editDiff, turnSummaries, type TurnSummary } from "./turns";
+import { diffsByTool, editDiff, retryOf, turnSummaries, type TurnSummary } from "./turns";
 import { shown as shownValue, str } from "./sdk";
 import type { CodeState } from "./store";
 import type { Item, RequestItem, ToolItem, UserItem } from "./transcript";
@@ -62,6 +62,8 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
   const streaming = new WeakMap<HTMLElement, { done: string; count: number }>();
   /** The newest top-level row of a running turn: an edit there is drawn open as it lands. */
   let liveKey: string | null = null;
+  /** What the last turn's error offers to send again, if anything. */
+  let retry: ReturnType<typeof retryOf> = null;
 
   /** Whether the transcript follows what comes (follow.ts): it stops on the reader's intent, never as content grows. */
   let follow: Follow = FOLLOWING;
@@ -166,6 +168,8 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
     const keep = new Set<string>();
     let at = 0;
     const sums = turnSummaries(top.slice(from), t.items, t.busy, diffs);
+    const r = retryOf(top, t.busy || !!s.sessions.byId[id]?.busy, diffs);
+    retry = r && retry && r.problemKey === retry.problemKey && r.text === retry.text && r.changed === retry.changed ? retry : r;
     for (const row of activityRows(top.slice(from))) {
       keep.add(row.key);
       const sig = rowSig(row, s, children, diffs, id);
@@ -276,6 +280,7 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
       return [item, diffs.get(item.toolCallId), opened.get(item.key), wholeOutput.has(item.key), ...kids.flatMap((k): unknown[] => (k.kind === "request" ? [k, s.pending[k.requestId], s.answering[k.requestId]] : [k]))];
     }
     if (item.kind === "user") return [item, sessionId, !!s.transcripts[sessionId]?.busy || !!s.sessions.byId[sessionId]?.busy];
+    if (item.kind === "problem") return [item, retry?.problemKey === item.key ? retry : null];
     return [item];
   }
 
@@ -427,9 +432,16 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
         if (item.level === "warning") {
           return el("div", { className: "problem warning", attrs: { role: "note" } }, el("p", { className: "problem-lead", textContent: `${lead}: ${item.message}` }), fix ? el("p", { className: "remedy", textContent: fix }) : null);
         }
+        // The error that ended the last turn offers to send the person's message again (its words: P1-8).
+        const again = retry && retry.problemKey === item.key ? retry : null;
+        const button = again ? el("button", { type: "button", className: "btn quiet small", textContent: again.changed ? SEND_AGAIN : TRY_AGAIN, data: { focus: "retry" } }) : null;
+        const note = again ? retryNote(again.changed, again.attachments) : "";
+        button?.addEventListener("click", () => { button.disabled = true; void app.send(sessionId, again!.text, []); });
+        if (button && note) { button.setAttribute("aria-describedby", `retry-${idPart(item.key)}`); }
         return el("div", { className: "problem error" },
           el("p", { className: "problem-lead", textContent: lead, data: { status: "failed" } }),
           fix ? el("p", { className: "remedy", textContent: fix }) : null,
+          button ? el("div", { className: "problem-actions" }, button, note ? el("p", { className: "hint", id: `retry-${idPart(item.key)}`, textContent: note }) : null) : null,
           item.message ? el("details", { className: "disclose" }, el("summary", { textContent: PROBLEM_DETAILS }), el("pre", { className: "detail", textContent: item.message })) : null);
       }
       case "request": {
