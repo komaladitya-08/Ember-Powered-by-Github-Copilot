@@ -24,6 +24,7 @@ body.no-api .no-api-words { display: block; margin: 24px; color: var(--label-2);
   --icon-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6.5 6.5 11 11M17.5 6.5l-11 11'/%3E%3C/svg%3E");
   --icon-updown: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 9.5 4-4 4 4M8 14.5l4 4 4-4'/%3E%3C/svg%3E");
   --icon-flame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.5c.7 3.3 3 4.6 4.5 6.8 1.4 2 2 4.1 1.5 6.3-.8 3.3-3.4 5.4-6 5.4s-5.3-2-6-5.2c-.5-2.2.3-4.3 1.6-5.9.3 1.5 1 2.5 2.2 3-.4-3.9 1.1-7.5 2.2-10.4z'/%3E%3C/svg%3E");
+  --icon-clip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m20 11.5-7.6 7.6a5 5 0 0 1-7.1-7.1l7.9-7.9a3.4 3.4 0 0 1 4.8 4.8l-7.9 7.9a1.7 1.7 0 0 1-2.4-2.4l7.3-7.3'/%3E%3C/svg%3E");
 }
 
 /* ───── The window's grid: sidebar, its edge, the main area, and (when open) the panel's edge and the panel ───── */
@@ -285,27 +286,41 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
   background: var(--key-face); box-shadow: var(--key-edge);
 }
 .dock .btn:not(.quiet)[data-key]::after { color: var(--label); }
-.composer:has(> .dock:not([hidden])) #composer-text { border-top-left-radius: 0; border-top-right-radius: 0; }
+.composer:has(> .dock:not([hidden])) > .compose-box { border-top-left-radius: 0; border-top-right-radius: 0; }
 
-/* ───── The composer ───── */
+/* ───── The composer: one box (P0-4): attachments at its top, the text growing from one line to 40% of the window,
+   and a bar inside it with Attach, the pickers as chips, the context meter and one button (Send, Queue or Stop) ───── */
 .composer { display: grid; gap: 6px; width: 100%; max-width: 920px; box-sizing: border-box; margin: 0 auto; padding: 8px 24px 12px; }
 .working { margin: 0; color: var(--label-2); font: var(--type-footnote); }
-.compose-box { position: relative; }
-#composer-text {
-  box-sizing: border-box; display: block; width: 100%; min-height: calc(64px * var(--text-scale)); max-height: 40vh; padding: 10px 12px; resize: vertical;
-  border: 0; border-radius: var(--r-md); background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--control-edge); font: var(--type-body);
+.compose-box {
+  position: relative; display: grid; gap: 4px; min-width: 0; padding: 6px 8px 8px; border-radius: var(--r-lg);
+  background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--control-edge);
 }
-#composer-text:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--control-edge), var(--focus-ring); }
-.compose-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.compose-box:has(#composer-text:focus-visible) { box-shadow: inset 0 0 0 1px var(--control-edge), var(--focus-ring); }
+.compose-box > .chips { padding: 2px 4px 0; }
+#composer-text {
+  box-sizing: border-box; display: block; width: 100%; field-sizing: content; min-height: calc(44px * var(--text-scale)); max-height: 40vh; padding: 6px 4px; resize: none;
+  border: 0; background: none; font: var(--type-body); outline: none;
+}
+.compose-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .bar-gap { flex: 1 1 auto; }
 .send-group { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
-.picker { position: relative; display: inline-flex; }
+.icon-btn {
+  all: unset; box-sizing: border-box; cursor: pointer; display: inline-grid; place-items: center; flex: none;
+  width: calc(28px * var(--text-scale)); height: calc(28px * var(--text-scale)); border-radius: var(--r-sm);
+}
+.icon-btn::before { content: ""; width: 16px; height: 16px; background: var(--label-2); -webkit-mask: var(--icon-clip) center / contain no-repeat; }
+@media (hover: hover) { .icon-btn:hover { background: var(--wash-10); } }
+.icon-btn:active { transform: scale(0.97); }
+.icon-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.picker { position: relative; display: inline-flex; min-width: 0; }
 .picker label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .picker select, .start-form select {
   -webkit-appearance: none; appearance: none; cursor: pointer; max-width: 15em; min-height: calc(24px * var(--text-scale)); padding: 0 24px 0 8px; border: 0;
   border-radius: var(--r-xs); background: var(--wash-7); box-shadow: inset 0 0 0 1px var(--control-edge); font: var(--type-footnote); font-weight: 500;
   text-overflow: ellipsis;
 }
+.picker select { field-sizing: content; border-radius: var(--r-capsule); padding-left: 10px; color: var(--label-2); }
 .start-form select { max-width: none; padding-right: 28px; font: var(--type-callout); }
 .picker::after, .select-wrap::after {
   content: ""; position: absolute; right: 7px; top: 50%; margin-top: -5px; width: 10px; height: 10px; pointer-events: none;
@@ -317,7 +332,7 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
 .picker select:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--control-edge), var(--focus-ring); }
 .picker select:disabled { opacity: 0.4; cursor: default; }
 .picker select option, .start-form select option { background: var(--surface-2); color: var(--label); }
-.compose-hint { color: var(--label-3); }
+
 .compose-note { margin: 0; color: var(--yellow); font: var(--type-footnote); overflow-wrap: anywhere; }
 .meter { display: inline-flex; align-items: center; gap: 6px; color: var(--label-2); font: var(--type-caption); font-variant-numeric: tabular-nums; }
 .meter-track { width: 48px; height: 6px; border-radius: var(--r-capsule); background: var(--wash-12); box-shadow: inset 0 0 0 1px var(--separator); overflow: hidden; }
@@ -336,7 +351,9 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
 .cmp.on { background: var(--wash-14); box-shadow: inset 2px 0 0 var(--accent); }
 .cmp-label { font: var(--type-callout); font-weight: 600; font-family: var(--ember-mono); }
 .cmp-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label-2); font: var(--type-footnote); }
-.queue { display: grid; gap: 4px; padding: 8px 10px; border-radius: var(--r-md); background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--separator); }
+.queue { display: grid; gap: 4px; padding: 8px 10px; border-radius: var(--r-md); background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--separator); max-height: min(24vh, 200px); overflow: auto; }
+/* A short window keeps room for the transcript: the dock and the queue scroll sooner. */
+@media (max-height: 700px) { .dock { max-height: 34vh; } .queue { max-height: 18vh; } }
 .q-title { margin: 0; color: var(--label-2); font: var(--type-footnote); font-weight: 600; }
 .q-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .q-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; font: var(--type-callout); }
@@ -443,7 +460,9 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
 @media (forced-colors: active) {
   .edge { background: CanvasText; }
   .p-ask { border: 1px solid CanvasText; }
-  #side-search, #composer-text, .picker select, .q-edit, .chip { border: 1px solid ButtonText; }
+  #side-search, .compose-box, .picker select, .q-edit, .chip { border: 1px solid ButtonText; }
+  .icon-btn::before { background: ButtonText; }
+  .compose-box:has(#composer-text:focus-visible) { outline: 2px solid Highlight; }
   .card :is(textarea, input[type="text"], input[type="number"], input[type="email"], input[type="url"], input[type="date"], select),
   .start-form :is(input[type="text"], select) { border: 1px solid ButtonText; }
   .s-row.current, .c-link[aria-current="true"], .pal-item.on, .cmp.on { outline: 2px solid Highlight; outline-offset: -2px; }

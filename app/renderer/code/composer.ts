@@ -11,12 +11,14 @@ import type { CodeApp, View } from "./app";
 import { ATTACH_EVENT, attachmentsOf } from "./attach-event";
 import { accept, completionItems, moveHighlight, slashItems, triggerAt, type CompletionItem, type Trigger } from "./completions";
 import {
-  ATTACH, BUSY_HINT, CONTEXT_LABEL, DEFAULT_EFFORT, DEFAULT_MODEL, DROP_ONLY_IMAGES, MESSAGE_LABEL, MESSAGE_PLACEHOLDER, PASTED_IMAGE, PICK_AGENT_MODE,
+  ATTACH, CONTEXT_LABEL, DEFAULT_EFFORT, DEFAULT_MODEL, DROP_ONLY_IMAGES, MESSAGE_LABEL, MESSAGE_PLACEHOLDER, PASTED_IMAGE, PICK_AGENT_MODE,
   PICK_EFFORT, PICK_MODEL, PICK_PERMISSIONS, QUEUE, QUEUE_CANCEL, QUEUE_EDIT, QUEUE_REMOVE, QUEUE_SAVE, QUEUE_SEND_NOW, SEND, SEND_HINT, STEER, STOP,
   SUGGESTIONS, WORKING, agentModeName, blobTooBig, effortName, intentLine, lastCallWords, permissionModeName, queueItemLabel, queueTitle, removeAttachment,
   sessionTitle, steeringLine, stopLabel, tooLong, tooManyAttachments, usageShort, usageWords,
 } from "./copy";
+import { busyHint } from "./copy-session";
 import { byId, el, idPart, setText } from "./dom";
+import { primaryKey } from "./palette";
 import { setDraft, setNote, type CodeState } from "./store";
 
 export interface Composer extends View { focus(): void; insert(text: string): void; attach(): void }
@@ -41,7 +43,9 @@ export function mountComposer(app: CodeApp): Composer {
   const permission = byId<HTMLSelectElement>("pick-permissions");
   byId("composer-label").textContent = MESSAGE_LABEL;
   text.placeholder = MESSAGE_PLACEHOLDER;
-  attachBtn.textContent = ATTACH;
+  attachBtn.setAttribute("aria-label", ATTACH);
+  attachBtn.title = ATTACH;
+  const mod = primaryKey(navigator.userAgent);
   steer.textContent = STEER;
   stop.textContent = STOP;
   byId("pick-model-label").textContent = PICK_MODEL;
@@ -76,6 +80,7 @@ export function mountComposer(app: CodeApp): Composer {
       return el("span", { className: "chip", data: { kind: a.type } }, el("span", { className: "chip-name", textContent: name }), remove);
     }));
     chips.hidden = !attachments.length;
+    drawButtons();
   }
   function addAttachments(list: CodeAttachment[]): void {
     const room = CODE_LIMITS.attachments - attachments.length;
@@ -199,7 +204,22 @@ export function mountComposer(app: CodeApp): Composer {
   steer.addEventListener("click", () => { void submit("immediate"); });
   stop.addEventListener("click", () => { if (sessionId) void app.interrupt(sessionId); });
 
+  /**
+   * One button at the box's end: Send when idle; while a turn runs, Stop (quiet) with the box empty, else Queue with
+   * Steer now beside it. Drawn again as words come and go, not only when the state changes.
+   */
+  function drawButtons(): void {
+    const isBusy = busy();
+    const typed = !!text.value.trim() || attachments.length > 0;
+    send.textContent = isBusy ? QUEUE : SEND;
+    send.hidden = isBusy && !typed;
+    stop.hidden = !isBusy || typed;
+    steer.hidden = !isBusy || !typed;
+    setText(hint, isBusy ? busyHint(mod) : SEND_HINT);
+  }
+
   text.addEventListener("input", () => {
+    drawButtons();
     saveDraft();
     setText(note, text.value.length > CODE_LIMITS.prompt ? tooLong(text.value.length, CODE_LIMITS.prompt) : app.state.notes[sessionId ?? ""]?.composer ?? "");
     void suggest();
@@ -210,7 +230,12 @@ export function mountComposer(app: CodeApp): Composer {
       if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey && highlight >= 0) { e.preventDefault(); take(highlight); return; }
       if (e.key === "Escape") { e.preventDefault(); closePopup(); return; }
     }
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); void submit(); }
+    if (e.isComposing) return;
+    if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); void submit(); return; }
+    // Ctrl+Enter (Command+Enter on a Mac) steers the running turn with what is typed; idle, it sends.
+    if (e.key === "Enter" && !e.shiftKey && !e.altKey && (mod === "Command" ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) { e.preventDefault(); void submit(busy() ? "immediate" : undefined); return; }
+    // Escape with nothing typed stops the running turn ("Esc stops" on the working line).
+    if (e.key === "Escape" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && busy() && !text.value && !attachments.length && sessionId) { e.preventDefault(); void app.interrupt(sessionId); }
   });
   text.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== text) closePopup(); }, 0));
 
@@ -274,10 +299,8 @@ export function mountComposer(app: CodeApp): Composer {
     const t = s.transcripts[id];
     if (prev && prev.view === s.view && prev.sessions.byId[id] === row && prev.transcripts[id] === t && prev.notes[id] === s.notes[id] && prev.catalog === s.catalog && prev.queues[id] === s.queues[id]) return;
     const isBusy = !!t?.busy || !!row?.busy;
-    send.textContent = isBusy ? QUEUE : SEND;
-    steer.hidden = stop.hidden = !isBusy;
+    drawButtons();
     stop.setAttribute("aria-label", stopLabel(sessionTitle(row ?? { name: "" })));
-    setText(hint, isBusy ? BUSY_HINT : SEND_HINT);
     setText(working, isBusy ? (t?.intent ? intentLine(t.intent) : WORKING) : "");
     if (s.catalog.models !== lastModels || prev?.transcripts[id]?.model !== t?.model) {
       lastModels = s.catalog.models;
@@ -317,7 +340,7 @@ export function mountComposer(app: CodeApp): Composer {
   return {
     render,
     focus() { text.focus(); },
-    insert(words: string) { text.value = words; text.focus(); text.setSelectionRange(words.length, words.length); saveDraft(); void suggest(); },
+    insert(words: string) { text.value = words; text.focus(); text.setSelectionRange(words.length, words.length); drawButtons(); saveDraft(); void suggest(); },
     attach() { void attachPicked(); },
   };
 }

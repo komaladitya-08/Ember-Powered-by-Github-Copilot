@@ -20,6 +20,11 @@ describe("the coding session's words", () => {
     expect(copy.KEYS_WAIT).toBe("Read the request through first: its keys answer once all of it has been in view a moment.");
   });
 
+  it("says what the box's keys do while a turn runs, with the modifier the page holds", () => {
+    expect(copy.busyHint("Ctrl")).toBe("Enter queues your message for after this turn. Ctrl+Enter steers the turn with it now. Escape with nothing typed stops the turn.");
+    expect(copy.busyHint("Command")).toContain("Command+Enter steers");
+  });
+
   it("uses straight apostrophes, curly quotes and no tracked capitals", () => {
     const src = fs.readFileSync("app/renderer/code/copy-session.ts", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(src).not.toMatch(/’/);

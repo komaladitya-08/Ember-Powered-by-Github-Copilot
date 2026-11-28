@@ -19,5 +19,11 @@ export function waitingLine(title: string): string { return `Waiting for you: ${
 export const ANSWER_IT = "Answer";
 export function answerLabel(title: string): string { return `Answer: ${title}`; }
 
+// ───── The composer ─────
+/** What the box's keys do while a turn runs (its button's and the box's description), with the modifier this page holds. */
+export function busyHint(mod: "Command" | "Ctrl"): string {
+  return `Enter queues your message for after this turn. ${mod}+Enter steers the turn with it now. Escape with nothing typed stops the turn.`;
+}
+
 /** The model a sub-agent ran on, under its row. */
 export function agentModel(model: string): string { return `On ${model}`; }
