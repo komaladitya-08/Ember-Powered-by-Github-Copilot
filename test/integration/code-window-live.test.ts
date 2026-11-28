@@ -173,7 +173,9 @@ describe.skipIf(gate)("the coding window in the real app", () => {
       await expect.poll(() => log.locator(".record").first().textContent(), { timeout: 30_000 }).toBe("Allowed once, by you.");
       const shell = log.locator(".tool.s-shell").first();
       await expect.poll(() => shell.locator(".tool-output").textContent(), { timeout: 60_000 }).toContain("printed-code-marker");
-      await expect.poll(() => shell.locator(".tool-end").textContent(), { timeout: 30_000 }).toMatch(/exit code 0/);
+      // A console shows the exit code only when it isn't 0: the row has no "Exit" tag, and the transcript keeps the 0.
+      await expect.poll(() => page.evaluate(() => { const v = window.__emberCode!.app.state.view as { id: string }; const run = (window.__emberCode!.app.state.transcripts[v.id]?.items ?? []).find(i => i.kind === "tool" && !!(i as { command?: string }).command?.includes("live-code-marker")) as { exitCode?: number } | undefined; return run?.exitCode; }), { timeout: 30_000 }).toBe(0);
+      expect(await shell.locator("xpath=ancestor::details[1]").locator(":scope > summary .act-tag").count()).toBe(0);
       expect(fs.readFileSync(path.join(work, "marker.txt"), "utf8").trim()).toBe("live-code-marker");
       await expect.poll(() => log.locator(".msg.copilot").last().innerText(), { timeout: 30_000 }).toContain("Done. I used my tool.");
 

@@ -3,7 +3,8 @@
  * did, an edit is a file row and a sub-agent an event row, and a line's words say what a call did and how it ended.
  */
 import { describe, expect, it } from "vitest";
-import { activityRows, agentLine, commandLine, countParts, createsFile, editCounts, elapsedWords, endTag, groupLabel, groupWords, lineWords } from "../../app/renderer/code/activity";
+import { activityRows, agentLine, commandLine, countParts, createsFile, editCounts, elapsedWords, endTag, foldOutput, groupLabel, groupWords, lineWords } from "../../app/renderer/code/activity";
+import { moreLines } from "../../app/renderer/code/copy-session";
 import type { Item, ToolItem } from "../../app/renderer/code/transcript";
 
 let n = 0;
@@ -114,6 +115,18 @@ describe("activity lines", () => {
     expect(elapsedWords(72_000)).toBe("1 min 12 s");
     expect(elapsedWords(3_780_000)).toBe("1 h 3 min");
     expect(elapsedWords(120_000)).toBe("2 min");
+  });
+
+  it("shows a command's output as a console: colour codes gone, the first 5 and last 15 lines and how many between", () => {
+    const lines = Array.from({ length: 60 }, (_, i) => `\u001b[32mline ${i + 1}\u001b[0m`).join("\n");
+    const f = foldOutput(`${lines}\n`);
+    expect(f.head.split("\n")).toEqual(["line 1", "line 2", "line 3", "line 4", "line 5"]);
+    expect(f.hidden).toBe(40);
+    expect(f.tail.split("\n")[0]).toBe("line 46");
+    expect(f.tail.split("\n").at(-1)).toBe("line 60");
+    expect(foldOutput(lines, true)).toEqual({ head: lines.replace(/\u001b\[\d+m/g, ""), hidden: 0, tail: "" });
+    expect(foldOutput("a\nb").hidden).toBe(0);
+    expect(moreLines(40)).toBe("… 40 more lines");
   });
 
   it("cuts a command to one line for its row", () => {

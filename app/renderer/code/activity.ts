@@ -11,6 +11,7 @@
  */
 import { diffRows } from "../shared/diff-rows";
 import { pathTail, toolShape, type ToolShape } from "./copy";
+import { stripAnsi } from "./terminal-model";
 import type { Item, ToolItem } from "./transcript";
 
 export type Row =
@@ -138,6 +139,18 @@ export function groupLabel(tools: readonly ToolItem[], live = false): GroupLabel
   }
   if (used.length) return { verb: live ? "Using" : "Used", object: usedPart, rest: join([readPart && `read ${readPart}`, searchPart]), failed, kind: "tool" };
   return { verb: live ? "Exploring" : "Explored", object: join([readPart, searchPart]), rest: "", failed, kind: "search" };
+}
+
+/** How much of a command's output an open row shows before its "more lines" (Codex's preview: 5 first, 15 last). */
+export const OUTPUT_HEAD = 5;
+export const OUTPUT_TAIL = 15;
+
+/** A command's output as a console shows it: colour codes gone, the first and last lines with how many between. */
+export function foldOutput(text: string, whole = false): { head: string; hidden: number; tail: string } {
+  const clean = stripAnsi(text).replace(/\n+$/, "");
+  const lines = clean.split("\n");
+  if (whole || lines.length <= OUTPUT_HEAD + OUTPUT_TAIL + 1) return { head: clean, hidden: 0, tail: "" };
+  return { head: lines.slice(0, OUTPUT_HEAD).join("\n"), hidden: lines.length - OUTPUT_HEAD - OUTPUT_TAIL, tail: lines.slice(-OUTPUT_TAIL).join("\n") };
 }
 
 /** An edit's counts from its diff, and only their non-zero sides as a row shows them ("+3 −1", "+4"). */

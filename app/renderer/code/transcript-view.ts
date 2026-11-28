@@ -9,7 +9,7 @@
  * draws at most once an animation frame, so streamed words are too. Focus inside a redrawn item goes back to the same
  * control. What is said: a new request assertively, a finished reply politely (live.ts).
  */
-import { activityRows, agentLine, countParts, createsFile, editCounts, groupLabel, groupWords, lineWords, type Row } from "./activity";
+import { activityRows, agentLine, countParts, createsFile, editCounts, foldOutput, groupLabel, groupWords, lineWords, type Row } from "./activity";
 import type { CodeApp } from "./app";
 import { Arming, requestCard, requestTitle } from "./cards";
 import {
@@ -17,7 +17,7 @@ import {
   agentState, agentWork, asksSaid, attachedNames, earlierItems, eventSummary, hookWords, noteWords, notSent, outputLabel, pathTail, problemLead, remedy,
   replySaid, sessionTitle, toolEnd, toolShape, toolTitle, transcriptEmpty,
 } from "./copy";
-import { ANSWER_IT, COPY_REPLY, COPY_REPLY_LABEL, MESSAGE_ACTIONS, agentModel, answerLabel, jumpWords, waitingLine } from "./copy-session";
+import { ANSWER_IT, COPY_REPLY, COPY_REPLY_LABEL, MESSAGE_ACTIONS, agentModel, answerLabel, jumpWords, moreLines, waitingLine } from "./copy-session";
 import { FOLLOWING, UP_KEYS, atEnd, detach, grew, reattach, type Follow } from "./follow";
 import { FOCUS_DOCK_EVENT } from "./dock";
 import { menuButton } from "./menu";
@@ -55,6 +55,8 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
   const told = new Set<string>();
   /** Rows and nested work a person opened or closed themselves, kept so across redraws (else the row's own default). */
   const opened = new Map<string, boolean>();
+  /** Commands whose whole output the person asked to see. */
+  const wholeOutput = new Set<string>();
   const isOpen = (key: string, auto = false) => opened.get(key) ?? auto;
   /** Each streaming reply's drawn finished blocks: their source and how many nodes they made. */
   const streaming = new WeakMap<HTMLElement, { done: string; count: number }>();
@@ -241,7 +243,7 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
     if (item.kind === "request") return [item, s.pending[item.requestId], s.answering[item.requestId]];
     if (item.kind === "tool") {
       const kids = children.get(item.toolCallId) ?? [];
-      return [item, diffs.get(item.toolCallId), opened.get(item.key), ...kids.flatMap((k): unknown[] => (k.kind === "request" ? [k, s.pending[k.requestId], s.answering[k.requestId]] : [k]))];
+      return [item, diffs.get(item.toolCallId), opened.get(item.key), wholeOutput.has(item.key), ...kids.flatMap((k): unknown[] => (k.kind === "request" ? [k, s.pending[k.requestId], s.answering[k.requestId]] : [k]))];
     }
     if (item.kind === "user") return [item, sessionId, !!s.transcripts[sessionId]?.busy || !!s.sessions.byId[sessionId]?.busy];
     return [item];
@@ -259,7 +261,7 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
   /** What a row's drawing reads: its items, and whether the person opened it or any line in it. */
   function rowSig(row: Row, s: CodeState, children: Map<string | undefined, Item[]>, diffs: Map<string, string>, sessionId: string): unknown[] {
     if (row.kind === "item") return sigOf(row.item, s, children, diffs, sessionId);
-    if (row.kind === "group") return [opened.get(row.key), ...row.items.flatMap(i => [i, opened.get(i.key)])];
+    if (row.kind === "group") return [opened.get(row.key), ...row.items.flatMap(i => [i, opened.get(i.key), wholeOutput.has(i.key)])];
     return [opened.get(row.key), row.key === liveKey, ...sigOf(row.item, s, children, diffs, sessionId)];
   }
 
@@ -455,7 +457,20 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
     if (shape === "edit" && diff) { const v = diffView(diff, title, { numbered: diffs.has(item.toolCallId), file: item.fileEdits[0]?.path ?? str(item.args, "path") }); if (createsFile(item)) v.classList.add("created"); box.append(v); }
     else if (shape === "edit" && item.fileEdits.length > 1) box.append(el("p", { className: "hint", textContent: item.fileEdits.map(f => pathTail(f.path)).join(", ") }));
     const out = item.output || item.partial || "";
-    if (out && (shape === "shell" || item.state !== "done")) {
+    if (out && shape === "shell") {
+      // A console: colour codes gone, the first 5 and last 15 lines with how many between, all of them on asking.
+      if (item.outputCut) box.append(el("p", { className: "hint", textContent: OUTPUT_CUT }));
+      const f = foldOutput(out, wholeOutput.has(item.key));
+      const pre = el("pre", { className: "tool-output console", tabIndex: 0, attrs: { "aria-label": outputLabel(title) } }, f.head);
+      if (f.hidden) {
+        const more = el("button", { type: "button", className: "link out-more", textContent: moreLines(f.hidden), data: { focus: `more:${item.key}` } });
+        more.addEventListener("click", () => { wholeOutput.add(item.key); render(app.state, null); });
+        pre.append("\n", more, "\n", f.tail);
+      }
+      box.append(pre);
+      // While it runs, its newest lines are in view.
+      if (item.state === "running") requestAnimationFrame(() => { pre.scrollTop = pre.scrollHeight; });
+    } else if (out && item.state !== "done") {
       if (item.outputCut) box.append(el("p", { className: "hint", textContent: OUTPUT_CUT }));
       box.append(el("pre", { className: "tool-output", textContent: out, tabIndex: 0, attrs: { "aria-label": outputLabel(title) } }));
     }
@@ -470,8 +485,10 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
       if (item.result) fold.append(el("p", { className: "card-sub", textContent: TOOL_RESULT }), el("pre", { className: "detail", textContent: item.result.length > 8_000 ? `${item.result.slice(0, 8_000)}…` : item.result }));
       box.append(fold);
     }
-    // Reads, searches and edits that went well need no ending line; a command's exit code always shows.
-    const end = shape === "shell" || item.state === "failed" || shape === "other" || shape === "mcp" ? toolEnd(item) : "";
+    // Reads, searches and edits that went well need no ending line, nor a command that ended with 0 (as a console shows
+    // it: the exit code only when it isn't 0).
+    const shellFine = shape === "shell" && item.state === "done" && (item.exitCode ?? 0) === 0;
+    const end = !shellFine && (shape === "shell" || item.state === "failed" || shape === "other" || shape === "mcp") ? toolEnd(item) : "";
     if (end) box.append(el("p", { className: "tool-end", textContent: end }));
     return box;
   }

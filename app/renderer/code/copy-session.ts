@@ -20,6 +20,10 @@ export function waitingLine(title: string): string { return `Waiting for you: ${
 export const ANSWER_IT = "Answer";
 export function answerLabel(title: string): string { return `Answer: ${title}`; }
 
+// ───── A command's output ─────
+/** The button between a long output's first and last lines, which shows the rest. */
+export function moreLines(n: number): string { return `… ${n.toLocaleString("en-GB")} more ${n === 1 ? "line" : "lines"}`; }
+
 // ───── Following the transcript ─────
 /** The button back to the end while the transcript doesn't follow, with how many rows came meanwhile. */
 export function jumpWords(unseen: number): string { return unseen > 0 ? `Jump to latest · ${unseen.toLocaleString("en-GB")} new` : "Jump to latest"; }

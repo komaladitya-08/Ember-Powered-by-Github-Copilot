@@ -384,6 +384,30 @@ describe.skipIf(gate)("the coding window", () => {
     expect(page.errors).toEqual([]);
   });
 
+  it("folds calls into an activity row that opens to its lines, and a command's line to a console with its long output folded", async () => {
+    const page = await openRich();
+    await page.locator(".s-open[data-session='s-long']").click();
+    const log = page.locator("#transcript");
+    const group = log.locator("details.activity").first();
+    await group.waitFor();
+    expect(await group.locator(":scope > summary").innerText()).toMatch(/^Explored\s+3 files, 2 searches$/);
+    expect(await group.evaluate(d => (d as HTMLDetailsElement).open)).toBe(false);
+    await group.locator(":scope > summary").focus();
+    await page.keyboard.press("Enter");
+    expect(await group.evaluate(d => (d as HTMLDetailsElement).open)).toBe(true);
+    expect(await group.locator(".act-lines > li > details > summary").allInnerTexts()).toEqual(["Searched for “src/**/*.ts”", "Read src/server.ts", "Read routes/api.ts", "Searched for “redis” in src", "Read src/store.ts"].map(s => expect.stringMatching(new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+")))) as unknown as string[]);
+    // The failed test run: its row tags the exit code; open, the console shows the first and last lines.
+    const run = log.locator("details.act-line[data-shape='shell']").filter({ hasText: "Exit 1" });
+    await run.locator(":scope > summary").click();
+    const out = run.locator(".tool-output.console");
+    expect(await out.innerText()).toContain("… 48 more lines");
+    expect(await out.innerText()).not.toContain("\u001b");
+    expect(await out.innerText()).toContain("Tests  1 failed | 212 passed (213)");
+    await run.getByRole("button", { name: "… 48 more lines" }).click();
+    await expect.poll(() => run.locator(".tool-output.console").innerText()).toContain("route-30.test.ts");
+    expect(page.errors).toEqual([]);
+  });
+
   it("draws again only the live block of a streaming reply, keeping its finished ones as they were", async () => {
     const page = await openRich();
     await page.locator(".s-open[data-session='s-long']").click();

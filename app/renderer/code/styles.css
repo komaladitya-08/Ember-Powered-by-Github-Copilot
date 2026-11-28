@@ -199,6 +199,10 @@ details.disclose > summary:focus-visible { outline: none; box-shadow: var(--focu
 .tool-command, .card-code { margin: 0; padding: 8px 10px; border-radius: var(--r-xs); background: var(--surface-2); font: var(--type-callout); font-family: var(--ember-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
 .tool-output { margin: 0; padding: 8px 10px; border-radius: var(--r-xs); background: var(--surface-0); color: var(--label-2); font: var(--type-footnote); font-family: var(--ember-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; }
 .tool-output.error { color: var(--red-text); }
+/* A command as a console shows it: the prompt's "$" before it (out of its words), its output in the label's colour. */
+.tool.bare .tool-command::before { content: "$ " / ""; color: var(--label-3); }
+.tool-output.console { color: var(--label); max-height: 360px; }
+.out-more { color: var(--label-2); }
 .tool-address, .card-address { margin: 0; font: var(--type-footnote); font-family: var(--ember-mono); overflow-wrap: anywhere; color: var(--label-2); }
 .tool-end { margin: 0; color: var(--label-2); font: var(--type-footnote); }
 .remedy { margin: 0; font: var(--type-footnote); font-weight: 600; }
