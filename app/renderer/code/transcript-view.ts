@@ -9,6 +9,7 @@
  * draws at most once an animation frame, so streamed words are too. Focus inside a redrawn item goes back to the same
  * control. What is said: a new request assertively, a finished reply politely (live.ts).
  */
+import { activityRows, groupLabel, groupWords, lineWords, type Row } from "./activity";
 import type { CodeApp } from "./app";
 import { Arming, requestCard, requestTitle } from "./cards";
 import {
@@ -41,8 +42,9 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
   let windowSize = WINDOW;
   /** Items said already, so a redraw says nothing twice. */
   const told = new Set<string>();
-  /** Nested work a person opened, kept open across redraws. */
-  const opened = new Set<string>();
+  /** Rows and nested work a person opened or closed themselves, kept so across redraws (else the row's own default). */
+  const opened = new Map<string, boolean>();
+  const isOpen = (key: string, auto = false) => opened.get(key) ?? auto;
 
   /** The transcript follows new items while the person hasn't scrolled away from its end (judged at each scroll). */
   let stick = true;
@@ -64,7 +66,9 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
     const d = e.target as HTMLElement;
     const key = d.dataset?.work;
     if (!key) return;
-    if ((d as HTMLDetailsElement).open) opened.add(key); else opened.delete(key);
+    // Only the person's own opening or closing is kept: a row drawn open fires a toggle too, in the state it was drawn.
+    const open = (d as HTMLDetailsElement).open;
+    if (String(open) !== d.dataset.drawn) { opened.set(key, open); d.dataset.drawn = String(open); }
   }, true);
 
   function render(s: CodeState, prev: CodeState | null): void {
@@ -99,14 +103,14 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
     earlier.textContent = earlierItems(from);
     const keep = new Set<string>();
     let at = 0;
-    for (let n = from; n < top.length; n++) {
-      const item = top[n];
-      keep.add(item.key);
-      const sig = sigOf(item, s, children, diffs, id);
-      const had = drawn.get(item.key);
+    for (const row of activityRows(top.slice(from))) {
+      keep.add(row.key);
+      const sig = rowSig(row, s, children, diffs, id);
+      const had = drawn.get(row.key);
       let li = had?.li;
       if (!had || !same(had.sig, sig)) {
-        const fresh = el("li", { className: `item k-${item.kind}`, data: { key: item.key } }, drawItem(item, s, id, children, diffs));
+        const kind = row.kind === "item" ? row.item.kind : row.kind === "group" ? "activity" : row.kind === "event" ? "agent" : row.kind;
+        const fresh = el("li", { className: `item k-${kind}`, data: { key: row.key } }, drawRow(row, s, id, children, diffs));
         if (had) {
           arming.forget(had.li);
           const was = focused && had.li.contains(focused) ? focused : null;
@@ -114,8 +118,8 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
           if (was) refocus(fresh, was);
         }
         li = fresh;
-        drawn.set(item.key, { sig, li });
-        announce(item, s, id);
+        drawn.set(row.key, { sig, li });
+        if (row.kind === "item") announce(row.item, s, id);
       }
       if (list.children[at] !== li) list.insertBefore(li!, list.children[at] ?? null);
       at++;
@@ -143,10 +147,62 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
     if (item.kind === "request") return [item, s.pending[item.requestId], s.answering[item.requestId]];
     if (item.kind === "tool") {
       const kids = children.get(item.toolCallId) ?? [];
-      return [item, diffs.get(item.toolCallId), opened.has(item.key), ...kids.flatMap((k): unknown[] => (k.kind === "request" ? [k, s.pending[k.requestId], s.answering[k.requestId]] : [k]))];
+      return [item, diffs.get(item.toolCallId), opened.get(item.key), ...kids.flatMap((k): unknown[] => (k.kind === "request" ? [k, s.pending[k.requestId], s.answering[k.requestId]] : [k]))];
     }
     if (item.kind === "user") return [item, sessionId];
     return [item];
+  }
+
+  /** What a row's drawing reads: its items, and whether the person opened it or any line in it. */
+  function rowSig(row: Row, s: CodeState, children: Map<string | undefined, Item[]>, diffs: Map<string, string>, sessionId: string): unknown[] {
+    if (row.kind === "item") return sigOf(row.item, s, children, diffs, sessionId);
+    if (row.kind === "group") return [opened.get(row.key), ...row.items.flatMap(i => [i, opened.get(i.key)])];
+    return [opened.get(row.key), ...sigOf(row.item, s, children, diffs, sessionId)];
+  }
+
+  function drawRow(row: Row, s: CodeState, sessionId: string, children: Map<string | undefined, Item[]>, diffs: Map<string, string>): HTMLElement {
+    switch (row.kind) {
+      case "item": return drawItem(row.item, s, sessionId, children, diffs);
+      case "line": return drawLine(row.item, s, sessionId, children, diffs);
+      case "group": return drawGroup(row, s, sessionId, children, diffs);
+      default: return drawTool(row.item, s, sessionId, children, diffs);
+    }
+  }
+
+  /** A `<details>` that keeps the person's own opening across redraws (`data-work`), drawn open or not. */
+  function fold(key: string, open: boolean, className: string, summary: HTMLElement, ...body: (Node | null)[]): HTMLDetailsElement {
+    return el("details", { className: `disclose ${className}`, open, data: { work: key, drawn: String(open) } }, summary, ...body);
+  }
+  /** The mark a line carries only while it runs or after it failed (a finished call needs no tick), with its words. */
+  function mark(state: "running" | "failed" | "done"): HTMLElement[] {
+    if (state === "done") return [];
+    return [el("span", { className: "act-mark", data: { status: state }, attrs: { "aria-hidden": "true" } }), el("span", { className: "sr", textContent: state === "running" ? "Working: " : "Failed: " })];
+  }
+  const stateOf = (t: ToolItem): "running" | "failed" | "done" => (t.state === "running" ? "running" : t.state === "failed" || (t.exitCode !== undefined && t.exitCode !== 0) ? "failed" : "done");
+
+  /** One call as a line of activity that opens to its detail (a command's output, a call's arguments and result). */
+  function drawLine(t: ToolItem, s: CodeState, sessionId: string, children: Map<string | undefined, Item[]>, diffs: Map<string, string>, auto = false): HTMLElement {
+    const w = lineWords(t);
+    const summary = el("summary", { className: "act-sum", data: { focus: `sum:${t.key}` } },
+      ...mark(stateOf(t)),
+      el("span", { className: "act-verb", textContent: w.verb }), " ", el("span", { className: "act-object", textContent: w.object }),
+      w.tag ? el("span", { className: "act-tag", textContent: w.tag }) : null);
+    const d = fold(t.key, isOpen(t.key, auto), "act-line", summary, drawTool(t, s, sessionId, children, diffs, true));
+    d.dataset.shape = toolShape(t);
+    return d;
+  }
+
+  /** Calls in a row as one row named by what they did, each a line once it is open. */
+  function drawGroup(row: Extract<Row, { kind: "group" }>, s: CodeState, sessionId: string, children: Map<string | undefined, Item[]>, diffs: Map<string, string>): HTMLElement {
+    const l = groupLabel(row.tools, row.live);
+    const summary = el("summary", { className: "act-sum", data: { focus: `sum:${row.key}` } },
+      ...mark(row.live ? "running" : "done"),
+      el("span", { className: "act-verb", textContent: l.verb }), " ", el("span", { className: "act-object", textContent: l.object }),
+      l.rest ? el("span", { className: "act-rest", textContent: ` · ${l.rest}` }) : null,
+      l.failed ? el("span", { className: "act-failed" }, el("span", { className: "act-rest", textContent: " · " }), el("span", { className: "act-mark", data: { status: "failed" }, attrs: { "aria-hidden": "true" } }), `${l.failed.toLocaleString("en-GB")} failed`) : null);
+    const lines = el("ol", { className: "act-lines", attrs: { "aria-label": groupWords(l) } }, ...row.items.map(i => el("li", { className: `act-item k-${i.kind}`, data: { key: i.key } },
+      i.kind === "tool" ? drawLine(i, s, sessionId, children, diffs) : drawItem(i, s, sessionId, children, diffs))));
+    return fold(row.key, isOpen(row.key), "activity", summary, lines);
   }
 
   function drawItem(item: Item, s: CodeState, sessionId: string, children: Map<string | undefined, Item[]>, diffs: Map<string, string>): HTMLElement {
@@ -187,13 +243,14 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
     }
   }
 
-  function drawTool(item: ToolItem, s: CodeState, sessionId: string, children: Map<string | undefined, Item[]>, diffs: Map<string, string>): HTMLElement {
+  /** A call's detail: a card of its own, or (`bare`) under its line, whose summary already says what it did. */
+  function drawTool(item: ToolItem, s: CodeState, sessionId: string, children: Map<string | undefined, Item[]>, diffs: Map<string, string>, bare = false): HTMLElement {
     const shape = toolShape(item);
     const title = toolTitle(item);
-    const head = el("p", { className: "tool-title", data: { status: item.state === "running" ? "running" : item.state === "failed" ? "failed" : "done" } },
-      el("span", { className: "tool-name", textContent: title }),
-      item.sandboxed === true ? el("span", { className: "tag quiet", textContent: SANDBOXED_TAG }) : item.sandboxed === false ? el("span", { className: "tag quiet", textContent: UNSANDBOXED_TAG }) : null);
-    const box = el("div", { className: `tool s-${shape}` }, head);
+    const tag = item.sandboxed === true ? el("span", { className: "tag quiet", textContent: SANDBOXED_TAG }) : item.sandboxed === false ? el("span", { className: "tag quiet", textContent: UNSANDBOXED_TAG }) : null;
+    const head = bare ? (tag ? el("p", { className: "tool-meta" }, tag) : null)
+      : el("p", { className: "tool-title", data: { status: item.state === "running" ? "running" : item.state === "failed" ? "failed" : "done" } }, el("span", { className: "tool-name", textContent: title }), tag);
+    const box = el("div", { className: `tool s-${shape}${bare ? " bare" : ""}` }, head);
     if (shape === "shell") {
       if (item.command) box.append(el("pre", { className: "tool-command", textContent: item.command }));
       const intent = str(item.args, "description");
@@ -207,7 +264,7 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
       const kids = children.get(item.toolCallId) ?? [];
       if (kids.length) {
         const nested = el("ol", { className: "items nested" }, ...kids.map(k => el("li", { className: `item k-${k.kind}`, data: { key: k.key } }, drawItem(k, s, sessionId, children, diffs))));
-        const d = el("details", { className: "disclose work", open: opened.has(item.key), data: { work: item.key } }, el("summary", { textContent: agentWork(kids.length, opened.has(item.key)) }), nested);
+        const d = fold(item.key, isOpen(item.key), "work", el("summary", { textContent: agentWork(kids.length, isOpen(item.key)) }), nested);
         box.append(d);
       }
       return box;

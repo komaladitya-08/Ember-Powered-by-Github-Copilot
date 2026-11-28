@@ -186,6 +186,27 @@ details.disclose > summary:focus-visible { outline: none; box-shadow: var(--focu
 .problem.warning .problem-lead { font-weight: 500; color: var(--yellow); }
 .event > summary { color: var(--label-3); }
 
+/* Activity rows (activity.ts): a call is one quiet line, a run of calls one row named by what it did; open, each call
+   hangs from a rail 2px in with its content 14px in. The verb is quiet and its object bright; a failure is a symbol and
+   words. Rows are as tall as their text, with a 28px target from padding cancelled by margins. */
+details.activity > summary, details.act-line > summary {
+  display: flex; max-width: 100%; box-sizing: border-box; min-height: 28px; margin: -2px 0; padding: 2px 6px 2px 0; gap: 6px;
+  font: var(--type-callout); font-weight: 500; color: var(--label-2);
+}
+.act-verb { flex: none; color: var(--label-2); }
+.act-object { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label); }
+details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--ember-mono); }
+.act-rest { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label-2); }
+.act-failed { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--red-text); }
+.act-failed .act-rest { flex: none; }
+.act-mark { flex: none; align-self: center; width: 12px; height: 12px; background: var(--sym-tint); -webkit-mask: var(--sym) center / contain no-repeat; }
+.act-tag { flex: none; align-self: center; padding: 0 6px; border-radius: var(--r-capsule); background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red-text); font: var(--type-caption); font-weight: 600; font-variant-numeric: tabular-nums; }
+.act-lines { list-style: none; display: grid; gap: 2px; margin: 4px 0 2px 2px; padding: 0 0 0 12px; box-shadow: inset 1px 0 0 var(--separator); }
+.act-item { min-width: 0; }
+.act-item.k-reasoning, .act-item.k-hook { padding: 3px 0; }
+.tool.bare { padding: 4px 0 8px 16px; border-radius: 0; background: none; box-shadow: none; }
+.tool-meta { display: flex; gap: 6px; margin: 0; }
+
 /* Diffs: sign, numbers and words, not colour alone (shared/diff-rows.ts). */
 .diff { display: grid; gap: 4px; min-width: 0; }
 .diff-summary { margin: 0; color: var(--label-2); font: var(--type-footnote); }
@@ -406,7 +427,8 @@ details.disclose > summary:focus-visible { outline: none; box-shadow: var(--focu
   .s-pin[aria-pressed="true"]::before, .s-mark[data-mark="unread"], .caret { background: Highlight; }
   .meter-track { border: 1px solid CanvasText; }
   .meter-fill { background: CanvasText; }
-  .tag { border: 1px solid CanvasText; }
+  .tag, .act-tag { border: 1px solid CanvasText; }
+  .act-mark { background: CanvasText; }
   .tab-mark { background: CanvasText; }
   .d-add, .d-del { background: Canvas; }
   .md-link { color: LinkText; }
