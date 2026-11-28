@@ -170,7 +170,7 @@ describe.skipIf(gate)("the Changes tab", () => {
     await expect.poll(() => page.locator(".ch-review-host").innerText()).toBe("Review sent to Copilot.");
 
     // The turn now runs: a git action waits in the queue, and a rewind is refused.
-    await expect.poll(() => page.evaluate(() => document.querySelector("#composer-working")?.textContent ?? "")).not.toBe("");
+    await expect.poll(() => page.evaluate(() => document.querySelector("#working-line .wl-words")?.textContent ?? "")).not.toBe("");
     await page.getByRole("button", { name: "Commit…" }).click();
     expect(await page.evaluate(() => document.activeElement?.id)).toBe("ch-commit-msg");
     await page.keyboard.type("Return people to where they were");

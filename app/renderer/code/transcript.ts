@@ -119,6 +119,8 @@ export interface Transcript {
   items: readonly Item[];
   /** A turn is under way (from `assistant.turn_start` to `session.idle`). */
   busy: boolean;
+  /** When the turn under way began: the first `assistant.turn_start` since the person's last message (its timestamp). */
+  turnStartedAt?: string;
   intent?: string;
   usage?: { currentTokens: number; tokenLimit: number; messagesLength?: number };
   lastCall?: { model?: string; inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cost?: number };
@@ -318,10 +320,12 @@ export function reduceEvent(t: Transcript, e: CodeSdkEvent): Transcript {
       // The window's own message, shown as it was sent, is this one: by its id, else the first unconfirmed with these words.
       const local = (i: Item): i is UserItem => i.kind === "user" && !!i.local && (messageId ? i.messageId === messageId || (!i.messageId && i.text === text) : i.text === text);
       const had = t.items.find(local);
+      // The person's message starts the next turn's clock afresh (a replayed history has no session.idle to end it).
+      if (mine && t.turnStartedAt) t = { ...t, turnStartedAt: undefined };
       if (had) return { ...t, items: update(t.items, (i): i is UserItem => i === had, r => ({ ...confirmed, key: r.key, ...(r.delivery ? { delivery: r.delivery } : {}) })) };
       return append(t, { ...confirmed, key });
     }
-    case "assistant.turn_start": return mine ? { ...t, busy: true } : t;
+    case "assistant.turn_start": return mine ? { ...t, busy: true, ...(!t.turnStartedAt && e.timestamp ? { turnStartedAt: e.timestamp } : {}) } : t;
     case "assistant.turn_end": return t;
     case "assistant.intent": return mine && str(d, "intent") ? { ...t, intent: str(d, "intent") } : t;
     case "assistant.message_start": {
@@ -546,7 +550,7 @@ function stateOnly(t: Transcript, e: CodeSdkEvent, mine: boolean): Transcript | 
       const path = str(d, "path");
       return path ? { ...t, workspaceFiles: { ...t.workspaceFiles, [path]: str(d, "operation") ?? "update" } } : t;
     }
-    case "session.idle": return mine ? { ...t, busy: false, intent: undefined, compacting: false, items: settle(t.items) } : t;
+    case "session.idle": return mine ? { ...t, busy: false, intent: undefined, turnStartedAt: undefined, compacting: false, items: settle(t.items) } : t;
     case "session.shutdown": return { ...t, busy: false, items: settle(t.items) };
     case "session.snapshot_rewind":
     case "session.truncation": return { ...t, stale: true, rebuild: true };

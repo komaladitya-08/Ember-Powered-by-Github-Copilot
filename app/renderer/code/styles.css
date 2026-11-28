@@ -268,6 +268,17 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
 .card.resolved { padding: 2px 0; background: none; box-shadow: none; }
 .record { display: flex; align-items: center; gap: 8px; color: var(--label-2); font: var(--type-footnote); }
 
+/* The working line under a running turn: one line that keeps its height while the turn runs and takes none after. */
+.working-line { display: flex; align-items: baseline; gap: 6px; max-width: 872px; min-height: calc(28px * var(--text-scale)); margin: 8px auto 0; color: var(--label-2); font: var(--type-callout); font-variant-numeric: tabular-nums; }
+.working-line.idle { min-height: 0; height: 0; margin: 0; overflow: hidden; }
+.wl-mark { flex: none; align-self: center; width: 12px; height: 12px; background: var(--sym-tint); -webkit-mask: var(--sym) center / contain no-repeat; }
+.working-line.idle .wl-mark { display: none; }
+.wl-words { color: var(--label); font-weight: 500; }
+.wl-call { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-clock { flex: none; color: var(--label-3); }
+.working-line { column-gap: 0; }
+.wl-mark { margin-right: 6px; }
+
 /* A request waiting: a line in the transcript that takes you to it in the dock. */
 .request-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; color: var(--purple-text); font: var(--type-callout); font-weight: 600; }
 .request-link .act-mark { width: 14px; height: 14px; }
@@ -475,7 +486,7 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
   .meter-track { border: 1px solid CanvasText; }
   .meter-fill { background: CanvasText; }
   .tag, .act-tag { border: 1px solid CanvasText; }
-  .act-mark { background: CanvasText; }
+  .act-mark, .wl-mark { background: CanvasText; }
   .dock { border: 1px solid CanvasText; }
   .dock .card { border: 0; }
   .dock button[data-key]::after { outline: 1px solid CanvasText; outline-offset: -1px; }

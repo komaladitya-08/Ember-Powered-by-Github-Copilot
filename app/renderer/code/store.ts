@@ -165,6 +165,7 @@ export function attached(s: CodeState, sessionId: string, a: CodeAttached, since
   // `reset` (main's): the events are the whole kept history, so what was shown is dropped and drawn again.
   const reset = a.reset === true;
   let t = { ...attachedTranscript(s.transcripts[sessionId], a.events, a.seq, reset ? undefined : since), busy: a.row.busy };
+  if (!t.busy && t.turnStartedAt) t = { ...t, turnStartedAt: undefined };
   const pending: Record<string, CodePendingRequest> = Object.fromEntries(Object.entries(s.pending).filter(([, p]) => p.sessionId !== sessionId));
   for (const p of a.pending) { pending[p.requestId] = p; t = requestOpened(t, p.requestId, p.kind, p.data); }
   // A request this transcript shows as open that main no longer has waiting was answered while the window was away.

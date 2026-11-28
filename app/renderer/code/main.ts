@@ -28,6 +28,7 @@ import { mountSidebar } from "./sidebar";
 import { mountStart } from "./start";
 import { allPending, setArchivedView, shownSession, type CodeState, type MainView } from "./store";
 import { mountTranscript } from "./transcript-view";
+import { mountWorkingLine } from "./working-line";
 
 declare global { interface Window { emberCode?: EmberCodeApi; __emberCode?: { app: CodeApp; setMicHeld(on: boolean): void } } }
 
@@ -66,6 +67,8 @@ function start(api: EmberCodeApi): void {
   app.add(composer);
   app.add(panel);
   app.add({ render: (s, prev) => transcript.render(s, prev) });
+  const working = mountWorkingLine(byId("transcript"));
+  app.add({ render: s => working.render(s) });
   app.add(dock);
 
   // ───── The main area: which view is up, the session's header, the needs-you bar ─────

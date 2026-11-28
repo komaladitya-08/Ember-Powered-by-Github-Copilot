@@ -13,7 +13,7 @@ import { accept, completionItems, moveHighlight, slashItems, triggerAt, type Com
 import {
   ATTACH, CONTEXT_LABEL, DEFAULT_EFFORT, DEFAULT_MODEL, DROP_ONLY_IMAGES, MESSAGE_LABEL, MESSAGE_PLACEHOLDER, PASTED_IMAGE, PICK_AGENT_MODE,
   PICK_EFFORT, PICK_MODEL, PICK_PERMISSIONS, QUEUE, QUEUE_CANCEL, QUEUE_EDIT, QUEUE_REMOVE, QUEUE_SAVE, QUEUE_SEND_NOW, SEND, SEND_HINT, STEER, STOP,
-  SUGGESTIONS, WORKING, agentModeName, blobTooBig, effortName, intentLine, lastCallWords, permissionModeName, queueItemLabel, queueTitle, removeAttachment,
+  SUGGESTIONS, agentModeName, blobTooBig, effortName, lastCallWords, permissionModeName, queueItemLabel, queueTitle, removeAttachment,
   sessionTitle, steeringLine, stopLabel, tooLong, tooManyAttachments, usageShort, usageWords,
 } from "./copy";
 import { busyHint } from "./copy-session";
@@ -31,7 +31,6 @@ export function mountComposer(app: CodeApp): Composer {
   const popup = byId("composer-popup");
   const note = byId("composer-note");
   const hint = byId("composer-hint");
-  const working = byId("composer-working");
   const queueStrip = byId("composer-queue");
   const send = byId<HTMLButtonElement>("composer-send");
   const steer = byId<HTMLButtonElement>("composer-steer");
@@ -319,10 +318,8 @@ export function mountComposer(app: CodeApp): Composer {
     const row = s.sessions.byId[id];
     const t = s.transcripts[id];
     if (prev && prev.view === s.view && prev.sessions.byId[id] === row && prev.transcripts[id] === t && prev.notes[id] === s.notes[id] && prev.catalog === s.catalog && prev.queues[id] === s.queues[id]) return;
-    const isBusy = !!t?.busy || !!row?.busy;
     drawButtons();
     stop.setAttribute("aria-label", stopLabel(sessionTitle(row ?? { name: "" })));
-    setText(working, isBusy ? (t?.intent ? intentLine(t.intent) : WORKING) : "");
     if (s.catalog.models !== lastModels || prev?.transcripts[id]?.model !== t?.model) {
       lastModels = s.catalog.models;
       const current = t?.model ?? row?.model ?? "";

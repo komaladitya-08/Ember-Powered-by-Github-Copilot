@@ -278,6 +278,9 @@ describe.skipIf(gate)("the coding window", () => {
     await page.locator(".s-open[data-session='s-review']").click();
     await expect.poll(() => page.locator("#composer-stop").isVisible()).toBe(true);
     expect(await page.locator("#composer-send").isVisible()).toBe(false);
+    // One line under the turn says it works, for how long, and the key that stops it; a screen reader hears only its words.
+    await expect.poll(() => page.locator("#working-line [role='status']").textContent()).toBe("Working…");
+    expect(await page.locator("#working-line .wl-clock").textContent()).toMatch(/^ · \d+ (s|min|h)\b.* · Esc stops$/);
     await box.fill("Use the release notes template");
     expect(await page.locator("#composer-send").textContent()).toBe("Queue");
     expect(await page.getByRole("button", { name: "Steer now" }).isVisible()).toBe(true);

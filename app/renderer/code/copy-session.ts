@@ -5,6 +5,7 @@
  * opens something, no raw errors). Kept apart from copy.ts so the two grow without treading on each other. Pinned in
  * test/unit/code-session-copy.test.ts.
  */
+import { WORKING, intentLine } from "./copy";
 
 // ───── Requests docked in the composer's place ─────
 /** Which of several waiting requests the dock shows. */
@@ -18,6 +19,12 @@ export const KEYS_WAIT = "Read the request through first: its keys answer once a
 export function waitingLine(title: string): string { return `Waiting for you: ${title}`; }
 export const ANSWER_IT = "Answer";
 export function answerLabel(title: string): string { return `Answer: ${title}`; }
+
+// ───── The working line under a running turn ─────
+/** What the working line says (and a screen reader hears): Copilot's own word for what it is doing, else that it works. */
+export function workingWords(intent: string | undefined): string { return intent?.trim() ? intentLine(intent.trim()) : WORKING; }
+/** The key that stops the turn, named on the working line (Escape in the empty message box). */
+export const ESC_STOPS = "Esc stops";
 
 // ───── The composer ─────
 /** What the box's keys do while a turn runs (its button's and the box's description), with the modifier this page holds. */
