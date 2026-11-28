@@ -26,7 +26,9 @@ import { mountPanel, panelTabs } from "./panel";
 import "./panel-files";
 import "./panel-terminal";
 import "./panel-tasks";
-import { mountSidebar } from "./sidebar";
+import { adjacentSession, mountSidebar } from "./sidebar";
+import { mountShortcutsSheet } from "./shortcuts-sheet";
+import { JUMP_LATEST, NEXT_SESSION, PREVIOUS_SESSION, RENAME_SESSION, SHORTCUTS_TITLE, chordWords } from "./copy-session";
 import { mountStart } from "./start";
 import { allPending, setArchivedView, shownSession, type CodeState, type MainView } from "./store";
 import { mountTranscript } from "./transcript-view";
@@ -63,7 +65,22 @@ function start(api: EmberCodeApi): void {
 
   const newSession = (projectId?: string) => { app.showView({ kind: "start", ...(projectId ? { projectId } : {}) }); app.draw(); startView.focus(); closeDrawer(); };
   const openCustomise = (section = sectionId("Models")) => { app.showView({ kind: "customise", section }); app.draw(); customise.focus(); closeDrawer(); };
-  app.add(mountSidebar(app, { onNewSession: newSession, onCustomise: () => openCustomise() }));
+  const sidebarView = mountSidebar(app, {
+    onNewSession: newSession, onCustomise: () => openCustomise(),
+    onFork: id => { void app.fork(id); },
+    // Delete asks again in the palette, keeping it first (as the palette's own Delete does).
+    onDelete: id => { removing = id; palette.open(); },
+  });
+  app.add(sidebarView);
+  const mac = primaryKey(navigator.userAgent) === "Command";
+  const modName = primaryKey(navigator.userAgent);
+  const sheet = mountShortcutsSheet(modName);
+  /** Show the session above or below in the sidebar's order (Alt+Up, Alt+Down). */
+  const nextSession = (dir: 1 | -1) => {
+    const v = app.state.view;
+    const id = adjacentSession(app.state, v.kind === "session" ? v.id : null, dir);
+    if (id) void app.openSession(id).then(() => app.draw());
+  };
   app.add(startView);
   app.add(customise);
   app.add(composer);
@@ -198,11 +215,17 @@ function start(api: EmberCodeApi): void {
       ...panelTabs().map(t => ({ id: `tab:${t.id}`, label: paletteTab(TAB_NAMES[t.id] ?? t.label), run: () => panel.select(t.id) })),
       { id: "customise", label: CUSTOMISE, run: () => openCustomise() },
       { id: "stop-all", label: PALETTE_ACTIONS.stopAll, run: () => app.stopAll() },
+      { id: "shortcuts", label: SHORTCUTS_TITLE, detail: chordWords([modName, "/"]), run: () => sheet.open() },
+      { id: "prev-session", label: PREVIOUS_SESSION, detail: chordWords(["Alt", "Up"]), run: () => nextSession(-1) },
+      { id: "next-session", label: NEXT_SESSION, detail: chordWords(["Alt", "Down"]), run: () => nextSession(1) },
     ];
+    list[0] = { ...list[0], detail: chordWords([modName, "N"]) };
     if (row) {
       list.splice(1, 0, { id: "composer", label: PALETTE_ACTIONS.focusComposer, run: () => composer.focus() }, { id: "attach", label: PALETTE_ACTIONS.attach, run: () => composer.attach() });
       if (s.transcripts[row.id]?.busy || row.busy) list.push({ id: "stop", label: PALETTE_ACTIONS.stop, run: () => { void app.interrupt(row.id); } });
       list.push(
+        { id: "rename", label: RENAME_SESSION, detail: chordWords(["F2"]), run: () => { closeDrawer(); sidebarView.rename(row.id); } },
+        { id: "jump", label: JUMP_LATEST, detail: chordWords(["End"]), run: () => { byId("transcript").focus(); byId("transcript").dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })); } },
         { id: "fork", label: PALETTE_ACTIONS.fork, run: () => { void app.fork(row.id); } },
         { id: "remove", label: PALETTE_ACTIONS.remove, run: () => { removing = row.id; palette.open(); } },
       );
@@ -213,7 +236,14 @@ function start(api: EmberCodeApi): void {
   const palette = mountPalette(app, actions);
   byId("palette-button").addEventListener("click", () => { removing = null; palette.open(); });
   document.addEventListener("keydown", e => {
-    if (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) { e.preventDefault(); if (palette.isOpen()) palette.close(); else { removing = null; palette.open(); } }
+    const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+    if (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) { e.preventDefault(); if (palette.isOpen()) palette.close(); else { removing = null; palette.open(); } return; }
+    if (palette.isOpen() || sheet.isOpen()) return;
+    if (e.key === "/" && mod && !e.altKey && !e.shiftKey) { e.preventDefault(); sheet.open(); return; }
+    if (e.key.toLowerCase() === "n" && mod && !e.altKey && !e.shiftKey) { e.preventDefault(); newSession(); return; }
+    // Alt+Up and Alt+Down move between sessions, never while typing in a field (there the keys are the field's).
+    const inField = !!(e.target as HTMLElement | null)?.closest?.("textarea, input, select, [contenteditable]");
+    if ((e.key === "ArrowUp" || e.key === "ArrowDown") && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !inField) { e.preventDefault(); nextSession(e.key === "ArrowDown" ? 1 : -1); }
   });
 
   void app.refresh();

@@ -70,7 +70,11 @@ body.panel-open .code-app { grid-template-columns: var(--side-w, 280px) 1px minm
 .p-fold:focus-visible, .s-open:focus-visible, .s-act:focus-visible, .side-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .s-list { list-style: none; margin: 2px 0 0; padding: 0; }
 .s-none { padding: 4px 8px 4px 22px; color: var(--label-3); font: var(--type-footnote); }
-.s-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 2px; border-radius: var(--r-sm); }
+.s-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 2px; border-radius: var(--r-sm); }
+.menu-btn.s-more { width: 24px; height: 24px; border-radius: var(--r-xs); opacity: 0; }
+.menu-btn.s-more::before { width: 14px; height: 14px; }
+.s-row:hover .s-more, .s-row:focus-within .s-more, .s-more[aria-expanded="true"] { opacity: 1; }
+.s-rename { box-sizing: border-box; width: 100%; min-width: 0; min-height: calc(32px * var(--text-scale)); margin: 6px 0 6px 28px; padding: 2px 8px; border: 0; border-radius: var(--r-xs); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--control-edge), var(--focus-ring); font: var(--type-callout); font-weight: 500; outline: none; }
 @media (hover: hover) { .s-row:hover { background: var(--wash-6); } }
 .s-row.current { background: var(--wash-10); }
 .s-open {
@@ -552,6 +556,14 @@ button.capsule:focus-visible, .cap-stop:focus-visible { outline: none; box-shado
 .pal-item.on { background: var(--wash-14); box-shadow: inset 2px 0 0 var(--accent); }
 .pal-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label-2); font: var(--type-footnote); }
 .pal-empty { margin: 12px 16px 16px; color: var(--label-2); font: var(--type-callout); }
+/* The keyboard shortcuts sheet: keycaps beside what each does. */
+.sc { display: grid; grid-template-rows: auto minmax(0, 1fr); max-height: 70vh; }
+.sc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 10px 16px; box-shadow: 0 1px 0 var(--separator); }
+.sc-title { margin: 0; font: var(--type-headline); }
+.sc-list { margin: 0; padding: 8px 16px 14px; overflow: auto; display: grid; gap: 2px; }
+.sc-row { display: grid; grid-template-columns: minmax(7em, auto) minmax(0, 1fr); align-items: baseline; gap: 12px; padding: 4px 0; }
+.sc-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin: 0; color: var(--label-2); font: var(--type-footnote); }
+.sc-what { margin: 0; font: var(--type-callout); overflow-wrap: anywhere; }
 
 /* ───── Widths: the panel lies over the session below 1080 px; below 640 px the sidebar is a drawer ───── */
 @media (max-width: 1079px) {
@@ -588,7 +600,7 @@ button.capsule:focus-visible, .cap-stop:focus-visible { outline: none; box-shado
 @media (forced-colors: active) {
   .edge { background: CanvasText; }
   .p-ask { border: 1px solid CanvasText; }
-  #side-search, .compose-box, .picker select, .q-edit, .chip { border: 1px solid ButtonText; }
+  #side-search, .compose-box, .picker select, .q-edit, .chip, .s-rename { border: 1px solid ButtonText; }
   .icon-btn::before, .menu-btn::before { background: ButtonText; }
   .menu, .edit-banner, .capsule, .cap-stop { border: 1px solid CanvasText; }
   .cap-mark { background: CanvasText; }

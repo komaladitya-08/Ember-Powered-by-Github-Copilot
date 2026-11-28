@@ -92,6 +92,49 @@ export function changesCapsule(files: number, added: number, removed: number, co
 export const REVIEW = "Review";
 export function reviewLabel(files: number): string { return `Review the ${files === 1 ? "change" : `${files.toLocaleString("en-GB")} changed files`} in Changes`; }
 
+// ───── The sidebar's rows ─────
+export function sessionActions(title: string): string { return `Actions for “${title}”`; }
+export function renameLabel(title: string): string { return `New name for “${title}”`; }
+export const RENAME = "Rename…";
+export const PIN = "Pin";
+export const UNPIN = "Unpin";
+export const ARCHIVE = "Archive";
+export const RESTORE = "Restore";
+export const FORK = "Fork";
+export const DELETE = "Delete…";
+
+// ───── The palette's own entries for the window's keys ─────
+export const PREVIOUS_SESSION = "Show the session above";
+export const NEXT_SESSION = "Show the session below";
+export const RENAME_SESSION = "Rename this session…";
+export const JUMP_LATEST = "Jump to latest";
+
+// ───── Keyboard shortcuts ─────
+export const SHORTCUTS_TITLE = "Keyboard shortcuts";
+export const SHORTCUTS_CLOSE = "Close";
+/** The window's own keys, as the sheet and the palette name them (`mod`: Ctrl, or Command on a Mac). */
+export function shortcutList(mod: "Command" | "Ctrl"): { keys: string[]; what: string }[] {
+  return [
+    { keys: [mod, "K"], what: "Open the command palette" },
+    { keys: [mod, "/"], what: "Show these keyboard shortcuts" },
+    { keys: [mod, "N"], what: "Start a new session" },
+    { keys: ["Alt", "Up"], what: "Show the session above in the list" },
+    { keys: ["Alt", "Down"], what: "Show the session below in the list" },
+    { keys: ["F2"], what: "Rename the session in the list" },
+    { keys: ["Enter"], what: "Send, or queue while Copilot works" },
+    { keys: [mod, "Enter"], what: "Steer the running turn with what is typed" },
+    { keys: ["Escape"], what: "Stop the turn, with nothing typed" },
+    { keys: ["Up"], what: "Bring back an earlier message, at the box's first line" },
+    { keys: ["End"], what: "Jump to the latest, in the transcript" },
+    { keys: ["Y"], what: "Allow once, in a waiting request" },
+    { keys: ["A"], what: "Allow for the session, where the request offers it" },
+    { keys: ["N"], what: "Don't allow, in a waiting request (Escape too)" },
+    { keys: ["1", "9"], what: "Choose an answer to Copilot's question" },
+  ];
+}
+/** A shortcut's keys as one line ("Ctrl+K"; "1–9" for a range). */
+export function chordWords(keys: readonly string[]): string { return keys.length === 2 && /^\d$/.test(keys[0]) ? `${keys[0]}–${keys[1]}` : keys.join("+"); }
+
 // ───── Starting a session from a composer ─────
 export function startHeading(project: string | undefined): string { return project ? `What should Copilot do in “${project}”?` : "What should Copilot do?"; }
 export const START_MESSAGE = "First message to Copilot (optional)";

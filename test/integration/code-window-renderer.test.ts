@@ -432,6 +432,49 @@ describe.skipIf(gate)("the coding window", () => {
     expect(page.errors).toEqual([]);
   });
 
+  it("moves between sessions with Alt+Up and Alt+Down, renames one with F2, has a row menu, and lists its keys in a sheet", async () => {
+    const page = await open();
+    await page.locator(".s-open[data-session='s-login']").click();
+    await page.locator("#transcript .msg.you").first().waitFor();
+    await page.locator("#transcript").focus();
+    await page.keyboard.press("Alt+ArrowDown");
+    await expect.poll(() => page.evaluate(() => (window.__emberCode!.app.state.view as { id?: string }).id)).toBe("s-vitest");
+    await page.keyboard.press("Alt+ArrowUp");
+    await expect.poll(() => page.evaluate(() => (window.__emberCode!.app.state.view as { id?: string }).id)).toBe("s-login");
+    // Typing in the message box, Alt+Down is the field's own.
+    await page.locator("#composer-text").focus();
+    await page.keyboard.press("Alt+ArrowDown");
+    await page.waitForTimeout(100);
+    expect(await page.evaluate(() => (window.__emberCode!.app.state.view as { id?: string }).id)).toBe("s-login");
+
+    // F2 on a row renames it in place; Enter keeps the new name.
+    await page.locator(".s-open[data-session='s-vitest']").focus();
+    await page.keyboard.press("F2");
+    const field = page.getByLabel("New name for “Upgrade the test runner”");
+    await field.fill("Move to vitest 4");
+    await field.press("Enter");
+    await expect.poll(() => calls(page)).toContain('update:s-vitest:{"name":"Move to vitest 4"}');
+    expect(await page.evaluate(() => document.activeElement?.classList.contains("s-open"))).toBe(true);
+
+    // The row menu: Rename, Pin, Archive, Fork and Delete…, which asks again in the palette (keeping it first).
+    await page.getByRole("button", { name: "Actions for “Fix the login redirect”" }).click();
+    expect(await page.getByRole("menuitem").allTextContents()).toEqual(["Rename…", "Unpin", "Archive", "Fork", "Delete…"]);
+    await page.getByRole("menuitem", { name: "Delete…" }).click();
+    await expect.poll(() => page.locator("#palette .pal-label").allTextContents()).toEqual(["Keep the session", "Delete “Fix the login redirect” and its history"]);
+    await page.keyboard.press("Escape");
+
+    // The keyboard shortcuts: a sheet by its key and from the palette, each key with what it does.
+    await page.keyboard.press("Control+/");
+    await expect.poll(() => page.locator("#shortcuts").evaluate(d => (d as HTMLDialogElement).open)).toBe(true);
+    expect(await page.locator("#shortcuts .sc-what").first().textContent()).toBe("Open the command palette");
+    await page.keyboard.press("Escape");
+    expect(await page.locator("#shortcuts").evaluate(d => (d as HTMLDialogElement).open)).toBe(false);
+    await page.keyboard.press("Control+k");
+    await page.keyboard.type("keyboard");
+    expect(await page.locator("#palette .pal-item").first().innerText()).toMatch(/Keyboard shortcuts\s+Ctrl\+\//);
+    expect(page.errors).toEqual([]);
+  });
+
   it("shows archived sessions apart and restores one, pins from the list, and opens the command palette by its key", async () => {
     const page = await open();
     await page.locator("#side-archived").click();
