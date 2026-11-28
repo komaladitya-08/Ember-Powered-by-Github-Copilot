@@ -940,6 +940,13 @@ default: no coding runtime starts and every coding channel refuses). Its contrac
   none. A repository's own hooks (`.github/hooks`) run only inside the sandbox and in a folder the user trusts.
 - **Worktrees**: a session with isolation "worktree" works in `<userData>/code/worktrees/<session>` on a new branch
   `ember/<short id>` from the base branch, removed with the session (its branch is kept).
+- **Forget everything** (Memory › Forget everything; app/main/code/forget.ts, `CodeHub.forgetAll`): stops every
+  session, deletes each the runtime keeps through `deleteSession`, removes what is left in the state folder's
+  `session-state`, removes every worktree Ember made and its `ember/*` branch where that has no commit its base lacks
+  (one with commits of its own is kept, and Home says how many), and empties the index of projects and sessions. A part
+  that fails is named in Home's sentence, and Forget again tries again. Sign-out and an account change only stop
+  sessions and let them go (`accountEnded`): nothing is erased. test/unit/code-forget.test.ts runs it on a real git
+  repository.
 - **Guards** (hub.ts, guards.ts): consent, the setting, the organisation's policy (none under LOCKDOWN or with
   `features.actions: false`; a permission mode it forbids is refused with the mode that stays), a vault fill, the
   kill switch's `code` part, sign-out, and the window's RPC calls (`CODE_RPC`, then no sandbox switch, no permission

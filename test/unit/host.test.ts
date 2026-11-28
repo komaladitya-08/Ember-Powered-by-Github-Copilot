@@ -6,6 +6,7 @@
 
 import { ASK_AGAIN_ELSEWHERE, TaskManager, type Task } from "../../app/main/agent/tasks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { codeForgetFailedText, keptBranchesText } from "../../app/main/code/forget";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -5781,7 +5782,7 @@ describe("keeping the recent conversation across restarts (opt-in)", () => {
     const slice = (from: string, to: string) => { const a = main.indexOf(from); expect(a).toBeGreaterThan(-1); return main.slice(a, main.indexOf(to, a)); };
     const handlerOf = (src: string, deps: Record<string, unknown>) => {
       let run!: () => Promise<void>;
-      deps = { codeRef: null, ...deps };
+      deps = { codeRef: null, codeForgetFailedText, keptBranchesText, ...deps };
       const names = Object.keys(deps);
       new Function("ipcMain", "IPC", "guard", ...names, `let signOuts = 0, accountErasures = 0, signInAbort = null, currentToken = "t", askHistory = [], memoryEpoch = 0;\n${src}`)(
         { handle: (_c: string, h: () => Promise<void>) => { run = h; } }, { signOut: "s", memoryForgetAll: "m" }, (fn: unknown) => fn, ...names.map(n => deps[n]));

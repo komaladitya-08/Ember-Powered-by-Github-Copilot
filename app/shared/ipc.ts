@@ -527,7 +527,8 @@ export interface EmberHomeApi {
   forgetMemory(id: string): Promise<MemoryForgotten | null>;
   /** Undo of a recent Forget: true if it was put back, false once it is too late. */
   restoreMemory(token: string): Promise<boolean>;
-  forgetAllMemory(): Promise<void>;
+  /** Forget everything; resolves to a note to show (coding branches kept for their work), or nothing. */
+  forgetAllMemory(): Promise<string | void>;
   /** Saves one explicit local correction without changing the fact's original source authority. */
   correctMemory(change: MemoryCorrection): Promise<MemoryItem>;
   /** Keeps "Tell Ember about you"'s answers; how many were kept and which weren't (memory-r11-2), or null while memory is off. */

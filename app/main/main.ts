@@ -134,6 +134,7 @@ import { VaultRedactor } from "./vault/redact";
 import { VAULT_IPC } from "../shared/vault";
 import { registerApprovalsIpc } from "./approvals-ipc";
 import { chatPolicy } from "./code/policy";
+import { codeForgetFailedText, keptBranchesText } from "./code/forget";
 import { CodeRuntime } from "./code/runtime";
 import { CodeHub } from "./code/hub";
 import { CodeWindows, registerCodeIpc } from "./code/ipc";
@@ -3035,6 +3036,9 @@ function start(): void {
     projectJob?.abort();
     agent?.forgetProjectSessions();
     const projectsGone = projectSessionStore.forgetAll(() => true).then(() => true, () => false);
+    // Every coding session stops and is erased: the runtime's sessions and their files, the worktrees Ember made (a
+    // branch with commits of its own is kept) and the list of projects and sessions (code/forget.ts). Never rejects.
+    const codeGone = codeRef ? codeRef.forgetAll() : Promise.resolve({ failed: [], keptBranches: 0 });
     learning.forgetAll();
     // What was asked this session is about the person too: no suggestion comes from it afterwards (memory-r9-2).
     forgetSessionWords();
@@ -3050,6 +3054,11 @@ function start(): void {
     if (!savedGone) throw new Error("Ember couldn't finish deleting the saved conversation on this computer. Try Forget again.");
     if (!vaultGone) throw new Error("Ember couldn't finish deleting the vault's file on this computer. Try Forget again.");
     if (!await projectsGone) throw new Error("Ember couldn't finish deleting saved projects on this computer. Try Forget again.");
+    const code = await codeGone;
+    const codeFailed = codeForgetFailedText(code.failed);
+    if (codeFailed) throw new Error(codeFailed);
+    // A branch with work of its own was kept: Home says so, after the rest went.
+    return keptBranchesText(code.keptBranches) ?? undefined;
   }));
   // "Tell Ember about you": checked whole (IntroSchema, every string bounded) and kept only while memory is in force.
   ipcMain.handle(IPC.memoryIntroduce, guard((answers: unknown) => learning.introduceAnswers(answers)));

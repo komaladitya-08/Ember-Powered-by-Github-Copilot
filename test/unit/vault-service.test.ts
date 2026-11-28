@@ -4,6 +4,7 @@
  */
 
 import { afterEach, describe, expect, it } from "vitest";
+import { codeForgetFailedText, keptBranchesText } from "../../app/main/code/forget";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -265,7 +266,7 @@ describe("main's wiring of the vault", () => {
   /** Main's own handler source, run with fakes (as host.test.ts runs them with the real host). */
   const handlerOf = (src: string, deps: Record<string, unknown>) => {
     let run!: () => Promise<void>;
-    deps = { codeRef: null, ...deps };
+    deps = { codeRef: null, codeForgetFailedText, keptBranchesText, ...deps };
     const names = Object.keys(deps);
     new Function("ipcMain", "IPC", "guard", ...names, `let signOuts = 0, accountErasures = 0, signInAbort = null, currentToken = "t", askHistory = [], memoryEpoch = 0;\n${src}`)(
       { handle: (_c: string, h: () => Promise<void>) => { run = h; } }, { signOut: "s", memoryForgetAll: "m" }, (fn: unknown) => fn, ...names.map(n => deps[n]));
@@ -308,6 +309,23 @@ describe("main's wiring of the vault", () => {
     expect(calls).toEqual(["project.stop", "projects.clear", "projects", "learning", "session words", "vault", "owner.clear"]);
     await expect(handlerOf(src, deps(false))()).rejects.toThrow("Ember couldn't finish deleting the vault's file on this computer. Try Forget again.");
     expect(calls.filter(call => call === "vault")).toHaveLength(2);
+  });
+
+  it("Forget everything erases every coding session too, says which part couldn't go, and passes on a kept branch's note (docs/CODING-APP.md §3)", async () => {
+    const calls: string[] = [];
+    const deps = (code: { failed: string[]; keptBranches: number }) => ({
+      projectJob: null, projectSessionStore: { forgetAll: async () => undefined },
+      codeRef: { forgetAll: async () => { calls.push("code"); return code; } },
+      learning: { forgetAll: () => calls.push("learning") }, agent: { forgetHistory: () => true, forgetProjectSessions: () => undefined }, forgetSessionWords: () => undefined,
+      memoryOwner: { clear: () => undefined, refresh: () => undefined }, memoryConfigured: () => true, publishMemoryOwner: () => undefined,
+      vault: { forgetAll: () => true },
+    });
+    const src = slice("ipcMain.handle(IPC.memoryForgetAll,", '// "Tell Ember about you"');
+    // Started before the rest, so a slow runtime holds nothing else up.
+    expect(await handlerOf(src, deps({ failed: [], keptBranches: 0 }))()).toBeUndefined();
+    expect(calls).toEqual(["code", "learning"]);
+    await expect(handlerOf(src, deps({ failed: ["worktrees"], keptBranches: 0 }))()).rejects.toThrow("Ember couldn't finish deleting its coding worktrees on this computer. Try Forget again.");
+    expect(await handlerOf(src, deps({ failed: [], keptBranches: 2 }))()).toBe(keptBranchesText(2));
   });
 
   it("closes the Secure Form when the mode or the settings change so that the vault can't be used, and redraws Home's list when the policy changes (vault-7)", () => {

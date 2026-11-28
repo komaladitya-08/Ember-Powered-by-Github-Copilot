@@ -387,6 +387,14 @@ export function saveFailedText(err: unknown): string {
 }
 
 /** A failed deletion must remain retryable without exposing an IPC or filesystem error. */
+/**
+ * The note main may give after Forget everything (app/main/code/forget.ts keptBranchesText: coding branches kept for
+ * their work), shown as main says it; anything else, or nothing, shows nothing.
+ */
+export function forgottenNote(note: unknown): string {
+  return typeof note === "string" && note.length <= 400 && /^Everything else is forgotten\. /.test(note) ? note : "";
+}
+
 export function memoryDeleteFailedText(err: unknown): string {
   const said = ipcErrorText(err);
   return /^Ember couldn't finish deleting /.test(said) ? said : "Ember couldn't finish deleting memory. Try Forget again.";
@@ -2130,7 +2138,7 @@ export function signOutScope(c: ForgetCounts): string {
 
 /** Forget everything names saved data and project records that go; active task execution stays. */
 export function forgetEverythingScope(c: ForgetCounts): string {
-  return `Forget everything? This removes ${plural(c.facts, "saved fact", "saved facts")}, what Ember learned from them and the conversation saved on this computer, if you keep one.${VAULT_GOES} It also removes project records and all saved project checkpoints on this computer. `
+  return `Forget everything? This removes ${plural(c.facts, "saved fact", "saved facts")}, what Ember learned from them and the conversation saved on this computer, if you keep one.${VAULT_GOES} It also removes project records and all saved project checkpoints on this computer, and stops every coding session and deletes it with its history, the worktrees Ember made for it and Ember's list of your coding projects. A worktree's branch that has commits of its own stays in your repository. Your project folders stay as they are. `
     // The sentence's first words: "An unknown number of tasks", never "an …" after the full stop (memory-r7-3).
     + `${plural(c.tasks, "task", "tasks").replace(/^a/, "A")}, ${plural(c.reminders, "reminder", "reminders")} and ${plural(c.routines, "routine", "routines")} stay as they are, and so do the lines on screen now, but they aren't saved again.`
     + (hasUnknown(c) ? UNKNOWN_NOTE : "");

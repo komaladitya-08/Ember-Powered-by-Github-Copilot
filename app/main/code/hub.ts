@@ -42,6 +42,7 @@ import { siblingDenials } from "./state";
 import { SessionIndex, indexFile, type IndexSession } from "./session-index";
 import { CodeUnavailable, SessionRuntime, rpcFn, sessionStateDir, type CodeAccess, type CodeSandbox, type SessionRuntimeOptions } from "./session-runtime";
 import { FolderRefused, createWorktree, forkWorktree, gitFacts, gitRunner, removeWorktree, usableFolder, type GitRunner } from "./workspaces";
+import { forgetCodeSessions, type CodeForgetResult } from "./forget";
 
 /** Every command the hub takes, by the window's channel names (CODE_IPC). */
 export type CodeCommand =
@@ -863,6 +864,24 @@ export class CodeHub {
   async accountEnded(): Promise<void> {
     try { await this.stopAll(); } catch (err) { this.d.log?.warn("code.stop_failed", { err: err instanceof Error ? err.name : "unknown" }); }
     await this.dispose();
+  }
+
+  /**
+   * Forget everything (main's memoryForgetAll, never sign-out): every session stops and is let go, then what Ember
+   * keeps of them is erased (forget.ts: the runtime's sessions, the state folder's, the worktrees, the index). Never
+   * rejects; the result names what couldn't be erased.
+   */
+  async forgetAll(): Promise<CodeForgetResult> {
+    try { await this.stopAll(); } catch (err) { this.d.log?.warn("code.stop_failed", { err: err instanceof Error ? err.name : "unknown" }); }
+    const open = [...this.sessions.values()];
+    this.sessions.clear();
+    await Promise.all(open.map(s => s.close().catch(() => undefined)));
+    const ids = this.index.sessionIds();
+    const result = await forgetCodeSessions({ index: this.index, client: () => this.d.client(), git: this.git, codeDir: codeDir(this.d.userData), runtimeHome: this.d.runtimeHome(), ...(this.d.log ? { log: this.d.log } : {}) });
+    for (const m of [this.logs, this.watchers, this.unread, this.offered, this.looking] as Map<string, unknown>[]) m.clear();
+    for (const id of ids) this.d.emit(CODE_IPC.row, { removed: id });
+    this.record(null, { phase: "forget", failed: result.failed, keptBranches: result.keptBranches });
+    return result;
   }
 
   /** Lets every session go (what the runtime keeps on disk stays), keeping the unread counts in the index. */

@@ -5001,3 +5001,8 @@ from a user's disk at start-up.
   the organisation's policy as managed settings (policy.ts), the project-folder and protected-path checks (paths.ts)
   and the tokenless runtime's options (runtime-options.ts). Step 1 of "Copilot SDK first" above lands as the coding
   window instead (docs/CODING-APP.md); consent 16's line went with it.
+- **Forget everything erases coding sessions.** It stops every session, deletes each the coding runtime keeps
+  (`deleteSession`) and what is left of them in the state folder, removes the worktrees Ember made with their `ember/*`
+  branches where those hold no commit of their own (otherwise the branch stays and Home says so), and empties the index
+  (app/main/code/forget.ts). A part that fails is named, and Forget again retries. Sign-out and an account change only
+  stop and let sessions go, as before.

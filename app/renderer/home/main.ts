@@ -34,7 +34,7 @@ import { useAppNames } from "../../shared/apps";
 import { speakChoice, speakSettings, type SpeakChoice } from "../../shared/speech";
 import type { Settings, SettingsPatch } from "../../main/settings";
 import {
-  dayLabel, entryWords, fixButtonName, fixFailedText, friendlyApp, homePatches, ipcErrorText, memoryDeleteFailedText, MANAGED_ROW, micOffText, missingDefaults, neverLookLabel, progressStep,
+  dayLabel, entryWords, fixButtonName, fixFailedText, forgottenNote, friendlyApp, homePatches, ipcErrorText, memoryDeleteFailedText, MANAGED_ROW, micOffText, missingDefaults, neverLookLabel, progressStep,
   conversationContextLine, rereadsStatusOnFocus, modelLabel, presenceLine, retryMessage, saveFailedText, signInLabel, STARTED_TEXT, tagline, usageLine, voiceFix, voiceFixFailed,
   type HomePatch, type Segment,
 } from "./copy";
@@ -2069,8 +2069,11 @@ async function deleteMemory(button: HTMLButtonElement, remove: () => Promise<unk
   if (button.getAttribute("aria-disabled") === "true") return;
   button.setAttribute("aria-disabled", "true");
   $("memory-error").textContent = "";
-  try { await remove(); }
-  catch (err) { $("memory-error").textContent = memoryDeleteFailedText(err); }
+  try {
+    // Forget everything's own note (coding branches kept for their work), main's sentence as it is.
+    const note = forgottenNote(await remove());
+    if (note) $("memory-error").textContent = note;
+  } catch (err) { $("memory-error").textContent = memoryDeleteFailedText(err); }
   finally { button.removeAttribute("aria-disabled"); }
 }
 // Forget everything's question opens: an earlier Forget's failure is no longer what is being asked about (memory-r7-4).

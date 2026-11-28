@@ -83,6 +83,11 @@ What Ember keeps whatever the SDK allows. Each fails closed.
   packages); the user can switch it per session as in the Copilot app. Where the host has no sandbox the session
   runs without one and the start flow says so. A window's RPC call can never turn it off: only the setting can.
 - **Secrets:** the GitHub token never reaches a command's environment; vault values are redacted from events.
+- **Forget everything:** erases coding sessions too (app/main/code/forget.ts): each session the runtime keeps is
+  deleted through it (`deleteSession`), what is left in the state folder's `session-state` is removed, every worktree
+  Ember made is removed with its `ember/*` branch only where that holds no commit its base lacks (one with work of its
+  own stays, and Home says so), and the index is emptied; a part that fails is named, and Forget again retries it.
+  Sign-out and an account change only stop and let sessions go.
 - **Audit:** session start and end, every decision with who made it, every mode change, every companion command.
 - **IPC:** every handler checks its sender; arguments are `unknown`, checked for type and size; paths come only from
   main's pickers and lists, never as free text from the window.
