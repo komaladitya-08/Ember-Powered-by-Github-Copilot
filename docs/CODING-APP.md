@@ -123,18 +123,50 @@ Which parts run is one pure decision, `companionParts()` (app/main/companion.ts)
   are let go or held, and the conversation is let go (every task stopped as Stop stops it, saying why) or opened
   again, resuming it. Nothing needs a restart, except that the coding tools are fixed for a conversation: turning
   coding sessions on or off reaches them with the next conversation.
-- **On:** what it was, plus, while coding sessions are on too, seven conductor tools (app/main/agent/coding-tools.ts),
-  each a `dispatch` as `companion`: `list_coding_sessions`, `read_coding_session`, `start_coding_session`,
-  `send_to_coding_session`, `stop_coding_session`, `list_coding_requests`, `show_coding_session`. The hub holds what
-  the companion may do, by actor (app/main/code/companion.ts `companionRefusal`): list, create, send, interrupt and
-  Stop everything only; a session it starts is in a project the user added (never a path), with no mode of its
-  choosing (so the user's defaults), and only for a request in the user's own words this turn; no attachments, no
-  answer, mode, rename, fork, delete, attach or RPC; at most 20 commands a minute (`CompanionPace`); every command,
-  refused ones too, audited with the actor. What it reads is wrapped `untrusted="true"`.
+- **On:** what it was, plus, while coding sessions are on too, control of the coding app as native as the window's
+  own (owner's instruction of 28 November 2026): fifteen conductor tools (app/main/agent/coding-tools.ts,
+  `CODING_TOOL_NAMES`), each a `dispatch` as `companion` carrying the turn's words and where they came from, or one of
+  the hub's readers. `list_coding_sessions`, `read_coding_session` (summary, or one part: plan, Autopilot objective,
+  to-dos, changes by file, rewind points and a preview, queue, usage, background agents, schedules),
+  `start_coding_session`, `send_to_coding_session` (queue or steer; files only as main's `listFolder` finds them in the
+  session's folder), `stop_coding_session`, `list_coding_requests`, `answer_coding_request`, `show_coding_session` (a
+  panel tab or a Customise section too, over `code:show`), `manage_coding_session` (rename, pin, archive, restore,
+  fork, delete, export, hand on, compact, rewind, the queue), `set_coding_session` (model and effort, agent and
+  permission mode, custom agent, plan, objective), `review_coding_changes`, `run_in_coding_terminal`,
+  `manage_coding_agents`, `manage_coding_projects`, `customise_coding` (models, MCP servers, skills, plugins, agents,
+  the rules Ember added, storage). The SDK's methods are named only in the hub (`opCall`), never by the model, and go
+  through the window's own RPC path and guards. The window drives none of this by accessibility, screenshots or the
+  cursor, which stay for other apps; the coding window is one of Ember's own windows, which no task reads or acts in.
+- **Who may do what** is one table in the hub (app/main/code/companion.ts `COMPANION_TABLE`, `companionGate`, called by
+  `CodeHub.dispatch` before anything runs), by actor and by where the words came from, never the prompt:
+
+  | Class | Acts | Needs |
+  |---|---|---|
+  | Free | list, read, show, what waits, settings, a folder's listing; rename, pin, archive, restore; the queue's list and taking a message out; plan, objective, to-dos, changes, rewind points and previews, agents, schedules, usage, models, MCP servers, skills, plugins, custom agents, the rules Ember added, storage; stop a turn; Stop everything | Nothing |
+  | On the person's request | start (the person's defaults unless their words name a model, effort, agent, mode, worktree or base branch), send, queue, steer, edit a queued message, fork, export, hand on, model, effort, agent mode, a permission mode that asks more, plan, objective, rewind of the conversation, compact, MCP on or off and start, stop or restart, skills on or off, select an agent, start, message or cancel a background agent, stop a schedule, add a project (a path in their own words, or a folder inside one), a project's defaults and its instructions (mostly their own words), refuse a request | The person's own words this turn |
+  | Explicit, announced, audited | answer a request yes (approve-once only), a permission mode that asks less (only to the mode named, at most the person's `maxCompanionMode`, else their default permission mode), Autopilot, delete a session, rewind with files, the person's own command in the session's terminal (their words hold the command whole), remove a project, add or remove a permission rule, plugin install, update or uninstall | Their words this turn name the act (`explicitAsk`), once per request (`CompanionGrants`: one act, or the number they named); said in the bubble in Ember's words (`actAnnouncement`) and audited `companion-act` with the provenance |
+  | Never | attach or detach a window, mark read, say what the window shows, pickers, RPC by name, open a link, read a working-folder file, extra folders, a session's options, pruning, an MCP server's command, address or secrets (the window, which the companion can open), the companion's own limits and the default modes, the sandbox | — |
+
+  The person's own words are typed, or spoken and heard as theirs (`ownWordsFrom`: while Voice Match is on, only a
+  verified voice); never words heard over Ember's voice, words Ember can't tell from other sound (`voiceUnchecked`,
+  `heardUnchecked`), a suggestion pressed, or text in a session, a file or on the screen. An answer is one of the
+  choices the SDK offered: a permission's approve-once and nothing wider; leaving plan mode for interactive work,
+  never approving its own edits; an auto-mode switch's "yes", never "always"; a question's choice only as the
+  person's words say it; forms, credit limits, sign-ins and sampling stay the person's, in the window. A request the
+  organisation holds to the person (`managedApprovalRequired`) is never answered by the companion, and none is
+  approved once what the conversation read (a session, the screen) asked an agent to approve (`asksToApprove`: then
+  for the rest of the conversation), or while the session's own text does; the companion says it waits and shows it.
+  At most 20 commands a minute (`CompanionPace`; Stop everything always passes, and the kill switch reaches the
+  conversation before the coding sessions); every command, refused ones too, audited with the act, its class and
+  the provenance (never the words). What it reads is wrapped `untrusted="true"`.
+- **The coding app now:** each request carries a bounded, untrusted `<coding_app_now>` line (`CodeHub.companionSnapshot`):
+  the session the window shows (`code:shown`, focused or not), those working and what waits, so "this session" and
+  "that request" mean those, and a tool's `sessionId` left out means them.
 - **A request waiting:** Ember says so in the bubble and, where replies are spoken, aloud, in its own words from the
-  request's kind and the project's name ("Copilot wants to run a command in “app”. Open it?"), with Open it showing
-  the session. It is no question of Ember's, so a spoken yes never answers it: a coding session's request is
-  answered only in the coding window, by click or key.
+  request's kind, a short detail from its own fields (a command's first line, at most 60 characters, a file's name, an
+  address's host, an MCP server and tool: `requestDetail`) and the project's name ("Copilot wants to run a command
+  “npm test” in “app”. Open it?"), with Open it showing the session. It is no question of Ember's, so a bare spoken yes
+  never answers it: the person answers it in the coding window, or asks the companion to, in their own words.
 
 ## 6. Build order
 
