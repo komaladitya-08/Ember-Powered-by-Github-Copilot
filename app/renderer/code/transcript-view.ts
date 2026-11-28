@@ -30,6 +30,11 @@ import { shown as shownValue, str, sub } from "./sdk";
 import type { CodeState } from "./store";
 import type { Item, RequestItem, ToolItem, Transcript, UserItem } from "./transcript";
 
+/** Notes about the session's settings, drawn as quiet separators between turns ("Agent mode is now “Plan”."). */
+const SEPARATOR_NOTES: ReadonlySet<string> = new Set(["mode", "permissions", "model", "agent", "skill"]);
+/** Notes whose state has its own place (the Plan tab, the to-do capsule over the composer): not in the transcript. */
+const ELSEWHERE_NOTES: ReadonlySet<string> = new Set(["plan", "todos"]);
+
 /** Top-level items in the page at first, and how many more "Show earlier" adds. */
 export const WINDOW = 150;
 
@@ -148,7 +153,7 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
     // A message queued from here waits in the queue strip once main has taken it; it shows here when the SDK sends it.
     for (const i of t.items) if (i.kind === "user" && i.local && !sentSeen.has(i.key)) { sentSeen.add(i.key); toEnd = true; }
     // Hooks show only when one failed (they run around every tool call).
-    const top = (children.get(undefined) ?? []).filter(i => !(i.kind === "user" && i.local && i.delivery === "enqueue" && i.messageId && !i.problem) && !(i.kind === "hook" && i.state !== "failed"));
+    const top = (children.get(undefined) ?? []).filter(i => !(i.kind === "user" && i.local && i.delivery === "enqueue" && i.messageId && !i.problem) && !(i.kind === "hook" && i.state !== "failed") && !(i.kind === "note" && ELSEWHERE_NOTES.has(i.note)));
     const from = Math.max(0, top.length - windowSize);
     earlier.hidden = from === 0;
     earlier.textContent = earlierItems(from);
@@ -251,7 +256,7 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
     const counts = editCounts(diffs.get(t.toolCallId) ?? editDiff(t));
     const parts = counts ? countParts(counts) : null;
     const summary = el("summary", { className: "act-sum", data: { focus: `sum:${t.key}` } },
-      ...mark(stateOf(t)),
+      ...mark(stateOf(t), "edit"),
       el("span", { className: "act-verb", textContent: w.verb }), " ", el("span", { className: "act-object file-name", textContent: w.object }),
       parts && (parts.add || parts.del) ? el("span", { className: "act-counts" },
         el("span", { className: "sr", textContent: `, ${parts.said}` }),
@@ -267,7 +272,7 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
   function drawAgent(t: ToolItem, s: CodeState, sessionId: string, children: Map<string | undefined, Item[]>, diffs: Map<string, string>): HTMLElement {
     const a = t.agent!;
     const summary = el("summary", { className: "act-sum", data: { focus: `sum:${t.key}` } },
-      ...mark(a.state === "running" ? "running" : a.state === "failed" ? "failed" : "done"),
+      ...mark(a.state === "running" ? "running" : a.state === "failed" ? "failed" : "done", "agent"),
       el("span", { className: "act-verb agent-name", textContent: a.displayName }), " ",
       el("span", { className: "act-object", textContent: a.description ?? "" }),
       el("span", { className: "act-rest", textContent: ` · ${agentLine(a)}` }));
@@ -280,18 +285,27 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
   function fold(key: string, open: boolean, className: string, summary: HTMLElement, ...body: (Node | null)[]): HTMLDetailsElement {
     return el("details", { className: `disclose ${className}`, open, data: { work: key, drawn: String(open) } }, summary, ...body);
   }
-  /** The mark a line carries only while it runs or after it failed (a finished call needs no tick), with its words. */
-  function mark(state: "running" | "failed" | "done"): HTMLElement[] {
-    if (state === "done") return [];
-    return [el("span", { className: "act-mark", data: { status: state }, attrs: { "aria-hidden": "true" } }), el("span", { className: "sr", textContent: state === "running" ? "Working: " : "Failed: " })];
+  /**
+   * A step's icon (what kind of step: read, search, run, edit, fetch, tool, agent), which becomes the state's symbol
+   * while it runs or after it failed, with that state's words for a screen reader (never colour alone).
+   */
+  function mark(state: "running" | "failed" | "done", kind = "tool"): HTMLElement[] {
+    const icon = el("span", { className: "act-icon", attrs: { "aria-hidden": "true" }, data: { kind, ...(state === "done" ? {} : { status: state }) } });
+    if (state === "done") return [icon];
+    return [icon, el("span", { className: "sr", textContent: state === "running" ? "Working: " : "Failed: " })];
   }
+  /** The icon a call's shape takes. */
+  const kindOf = (t: ToolItem): string => {
+    const s = toolShape(t);
+    return s === "view" ? "read" : s === "shell" ? "run" : s === "mcp" || s === "other" ? "tool" : s;
+  };
   const stateOf = (t: ToolItem): "running" | "failed" | "done" => (t.state === "running" ? "running" : t.state === "failed" || (t.exitCode !== undefined && t.exitCode !== 0) ? "failed" : "done");
 
   /** One call as a line of activity that opens to its detail (a command's output, a call's arguments and result). */
   function drawLine(t: ToolItem, s: CodeState, sessionId: string, children: Map<string | undefined, Item[]>, diffs: Map<string, string>, auto = false): HTMLElement {
     const w = lineWords(t);
     const summary = el("summary", { className: "act-sum", data: { focus: `sum:${t.key}` } },
-      ...mark(stateOf(t)),
+      ...mark(stateOf(t), kindOf(t)),
       el("span", { className: "act-verb", textContent: w.verb }), " ", el("span", { className: "act-object", textContent: w.object }),
       w.tag ? el("span", { className: "act-tag", textContent: w.tag }) : null);
     const d = fold(t.key, isOpen(t.key, auto), "act-line", summary, drawTool(t, s, sessionId, children, diffs, true));
@@ -303,7 +317,7 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
   function drawGroup(row: Extract<Row, { kind: "group" }>, s: CodeState, sessionId: string, children: Map<string | undefined, Item[]>, diffs: Map<string, string>): HTMLElement {
     const l = groupLabel(row.tools, row.live);
     const summary = el("summary", { className: "act-sum", data: { focus: `sum:${row.key}` } },
-      ...mark(row.live ? "running" : "done"),
+      ...mark(row.live ? "running" : "done", l.kind),
       el("span", { className: "act-verb", textContent: l.verb }), " ", el("span", { className: "act-object", textContent: l.object }),
       l.rest ? el("span", { className: "act-rest", textContent: ` · ${l.rest}` }) : null,
       l.failed ? el("span", { className: "act-failed" }, el("span", { className: "act-rest", textContent: " · " }), el("span", { className: "act-mark", data: { status: "failed" }, attrs: { "aria-hidden": "true" } }), `${l.failed.toLocaleString("en-GB")} failed`) : null);
@@ -320,7 +334,8 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
         // Its actions sit before it in a menu: Edit and resend, Rewind to here, Fork from here, Copy (message-actions.ts).
         const actions = item.owner ? null : menuButton(MESSAGE_ACTIONS, () => messageActions(item, busy).map(a => ({ id: a.id, label: a.label, disabled: a.disabled, run: () => messageAction(a.id, item, sessionId) })), { className: "msg-menu", focus: "msg-menu" });
         return el("div", { className: "msg you" },
-          el("p", { className: "who", textContent: YOU }, tags ? el("span", { className: "tag quiet", textContent: tags }) : null),
+          // Who wrote it is said, not shown (the block's place and look say it): only a delivery tag shows.
+          el("p", { className: "who" }, el("span", { className: "sr", textContent: `${YOU}: ` }), tags ? el("span", { className: "tag quiet", textContent: tags }) : null),
           el("div", { className: "you-row" }, actions, el("div", { className: "bubble", textContent: item.text })),
           item.attachments.length ? el("p", { className: "hint", textContent: attachedNames(item.attachments) }) : null,
           item.problem ? el("p", { className: "problem-line", textContent: notSent(item.problem) }) : null);
@@ -331,14 +346,15 @@ export function mountTranscript(app: CodeApp, root: HTMLElement): { render(s: Co
         // A whole reply can be copied as written (its markdown), from a row under it.
         const copy = !item.streaming && item.text.trim() ? el("button", { type: "button", className: "btn quiet small msg-copy", textContent: COPY_REPLY, attrs: { "aria-label": COPY_REPLY_LABEL }, data: { focus: "copy-reply" } }) : null;
         copy?.addEventListener("click", () => { void copyText(item.text).then(ok => { if (ok) { copy.textContent = COPIED; setTimeout(() => { copy.textContent = COPY_REPLY; }, 1500); } }); });
-        return el("div", { className: `msg copilot${item.streaming ? " streaming" : ""}` }, el("p", { className: "who", textContent: COPILOT }), body, copy ? el("div", { className: "msg-actions" }, copy) : null);
+        return el("div", { className: `msg copilot${item.streaming ? " streaming" : ""}` }, el("span", { className: "sr", textContent: `${COPILOT}: ` }), body, copy ? el("div", { className: "msg-actions" }, copy) : null);
       }
       case "reasoning": {
         const d = el("details", { className: "disclose reasoning" }, el("summary", { textContent: item.streaming ? THINKING : REASONING }), el("p", { className: "reasoning-text", textContent: item.text }));
         return d;
       }
       case "tool": return drawTool(item, s, sessionId, children, diffs);
-      case "note": return el("p", { className: `note n-${item.note}`, textContent: noteWords(item.note, item.fields), data: { status: item.note === "compaction" ? (item.fields.state === "running" ? "running" : item.fields.state === "failed" ? "failed" : "done") : item.note === "abort" ? "stopped" : "done" } });
+      case "note": if (SEPARATOR_NOTES.has(item.note)) return el("p", { className: `note-sep n-${item.note}` }, el("span", { textContent: noteWords(item.note, item.fields) }));
+        return el("p", { className: `note n-${item.note}`, textContent: noteWords(item.note, item.fields), data: { status: item.note === "compaction" ? (item.fields.state === "running" ? "running" : item.fields.state === "failed" ? "failed" : "done") : item.note === "abort" ? "stopped" : "done" } });
       case "hook": return el("p", { className: "note n-hook", textContent: hookWords(item), data: { status: item.state === "running" ? "running" : item.state === "failed" ? "failed" : "done" } });
       case "problem": {
         const fix = remedy(item.remediation);

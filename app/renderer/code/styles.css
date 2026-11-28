@@ -25,7 +25,14 @@ body.no-api .no-api-words { display: block; margin: 24px; color: var(--label-2);
   --icon-updown: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 9.5 4-4 4 4M8 14.5l4 4 4-4'/%3E%3C/svg%3E");
   --icon-flame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.5c.7 3.3 3 4.6 4.5 6.8 1.4 2 2 4.1 1.5 6.3-.8 3.3-3.4 5.4-6 5.4s-5.3-2-6-5.2c-.5-2.2.3-4.3 1.6-5.9.3 1.5 1 2.5 2.2 3-.4-3.9 1.1-7.5 2.2-10.4z'/%3E%3C/svg%3E");
   --icon-more: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='5.5' cy='12' r='1.9'/%3E%3Ccircle cx='12' cy='12' r='1.9'/%3E%3Ccircle cx='18.5' cy='12' r='1.9'/%3E%3C/svg%3E");
-  --icon-clip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m20 11.5-7.6 7.6a5 5 0 0 1-7.1-7.1l7.9-7.9a3.4 3.4 0 0 1 4.8 4.8l-7.9 7.9a1.7 1.7 0 0 1-2.4-2.4l7.3-7.3'/%3E%3C/svg%3E");
+  --kind-read: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M6.5 3h7.5l4.5 4.5V21h-12z'/%3E%3Cpath d='M14 3v4.5h4.5M9.5 12.5h5M9.5 16.5h5'/%3E%3C/svg%3E");
+  --kind-search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6'/%3E%3Cpath d='m15 15 5 5'/%3E%3C/svg%3E");
+  --kind-run: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4.5' width='18' height='15' rx='2.5'/%3E%3Cpath d='m7.5 10 3 2.5-3 2.5M12.5 15.5h4'/%3E%3C/svg%3E");
+  --kind-edit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19.5 8.5a2.8 2.8 0 0 0-4-4L4 16z'/%3E%3Cpath d='m13.5 6.5 4 4'/%3E%3C/svg%3E");
+  --kind-fetch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3c3.2 3.4 3.2 14.6 0 18M12 3c-3.2 3.4-3.2 14.6 0 18'/%3E%3C/svg%3E");
+  --kind-tool: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.5 6.5a4 4 0 0 0 5 5L11 20a2.1 2.1 0 0 1-3-3l8.5-8.5a4 4 0 0 1-2-2z'/%3E%3C/svg%3E");
+  --kind-agent: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='6' cy='5.5' r='2.3'/%3E%3Ccircle cx='6' cy='18.5' r='2.3'/%3E%3Ccircle cx='18' cy='9' r='2.3'/%3E%3Cpath d='M6 8v8M15.8 10.2C12 12 6 11 6 15'/%3E%3C/svg%3E");
+  --icon-clip:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m20 11.5-7.6 7.6a5 5 0 0 1-7.1-7.1l7.9-7.9a3.4 3.4 0 0 1 4.8 4.8l-7.9 7.9a1.7 1.7 0 0 1-2.4-2.4l7.3-7.3'/%3E%3C/svg%3E");
 }
 
 /* ───── The window's grid: sidebar, its edge, the main area, and (when open) the panel's edge and the panel ───── */
@@ -117,17 +124,23 @@ body.panel-open .code-app { grid-template-columns: var(--side-w, 280px) 1px minm
 
 /* ───── The transcript ───── */
 .transcript { overflow: auto; padding: 8px 24px 16px; outline: none; }
-.items { list-style: none; margin: 0 auto; padding: 0; max-width: 872px; display: grid; gap: 12px; }
+.items { list-style: none; margin: 0 auto; padding: 0; max-width: 872px; display: grid; gap: 16px; }
+/* Calmer rhythm (P1-1): 16px between activity and prose, 8px between activity rows, 28px round what you sent. */
+.items > :is(.k-line, .k-file, .k-agent, .k-activity) + :is(.k-line, .k-file, .k-agent, .k-activity) { margin-top: -8px; }
+.items > .k-user { margin: 12px 0; }
+.items > .k-user:first-child { margin-top: 0; }
+.msg.copilot .md > :is(.md-p, .md-list, .md-quote, .md-h) { max-width: 46rem; }
 .items > .item { min-width: 0; }
 .earlier { display: flex; margin: 4px auto 12px; }
 .transcript-empty { max-width: 872px; margin: 24px auto; color: var(--label-2); font: var(--type-callout); }
 .catching { max-width: 872px; margin: 8px auto; }
 .hint { margin: 0; color: var(--label-2); font: var(--type-footnote); overflow-wrap: anywhere; text-wrap: pretty; }
-.who { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; color: var(--label-2); font: var(--type-caption); }
+.who { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--label-2); font: var(--type-caption); }
+.who:has(.tag) { margin-bottom: 4px; }
 .msg.you { display: grid; justify-items: end; }
 .msg.you .bubble {
-  max-width: min(640px, 88%); padding: 8px 12px; border-radius: var(--r-xl) var(--r-xl) var(--r-xs) var(--r-xl);
-  background: color-mix(in srgb, var(--accent) 18%, var(--surface-1)); white-space: pre-wrap; overflow-wrap: anywhere;
+  max-width: min(640px, 88%); padding: 10px 14px; border-radius: var(--r-lg);
+  background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--separator); white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .msg.you .hint, .msg.you .problem-line { text-align: end; }
 .problem-line { margin: 2px 0 0; color: var(--red-text); font: var(--type-footnote); overflow-wrap: anywhere; }
@@ -202,6 +215,19 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
 .act-rest { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label-2); }
 .act-failed { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--red-text); }
 .act-failed .act-rest { flex: none; }
+/* A step's icon by its kind (a trace's line: icon, label, quiet meta), the state's symbol while it runs or failed. */
+.act-icon { flex: none; align-self: center; width: 14px; height: 14px; background: var(--label-2); -webkit-mask: var(--kind-tool) center / contain no-repeat; }
+.act-icon[data-kind="read"] { -webkit-mask-image: var(--kind-read); }
+.act-icon[data-kind="search"] { -webkit-mask-image: var(--kind-search); }
+.act-icon[data-kind="run"] { -webkit-mask-image: var(--kind-run); }
+.act-icon[data-kind="edit"] { -webkit-mask-image: var(--kind-edit); }
+.act-icon[data-kind="fetch"] { -webkit-mask-image: var(--kind-fetch); }
+.act-icon[data-kind="agent"] { -webkit-mask-image: var(--kind-agent); }
+.act-icon[data-status] { background: var(--sym-tint); -webkit-mask-image: var(--sym); }
+/* A setting that changed: a quiet line across the transcript between turns. */
+.note-sep { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--label-3); font: var(--type-caption); text-align: center; }
+.note-sep::before, .note-sep::after { content: ""; flex: 1 1 24px; height: 1px; background: var(--separator); }
+.note-sep > span { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .act-mark { flex: none; align-self: center; width: 12px; height: 12px; background: var(--sym-tint); -webkit-mask: var(--sym) center / contain no-repeat; }
 .act-tag { flex: none; align-self: center; padding: 0 6px; border-radius: var(--r-capsule); background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red-text); font: var(--type-caption); font-weight: 600; font-variant-numeric: tabular-nums; }
 .act-lines { list-style: none; display: grid; gap: 2px; margin: 4px 0 2px 2px; padding: 0 0 0 12px; box-shadow: inset 1px 0 0 var(--separator); }
@@ -213,6 +239,7 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
 .c-del { color: var(--red-text); }
 .agent-name { color: var(--label); font-weight: 600; }
 .diff.created .d-add { background: none; }
+.file-row .diff-summary { display: none; }
 .agent-row .items.nested { margin-top: 6px; }
 .tool.bare { padding: 4px 0 8px 16px; border-radius: 0; background: none; box-shadow: none; }
 .tool-meta { display: flex; gap: 6px; margin: 0; }
@@ -275,9 +302,9 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
 .items > .k-assistant:not(:has(~ .k-assistant)) .msg-actions, .msg.copilot:focus-within .msg-actions { opacity: 1; }
 @media (hover: hover) { .msg.copilot:hover .msg-actions { opacity: 1; } }
 .you-row { display: flex; align-items: flex-start; justify-content: flex-end; gap: 6px; min-width: 0; }
-.msg-menu .menu-btn { opacity: 0; }
-.msg.you:focus-within .msg-menu .menu-btn, .msg-menu .menu-btn[aria-expanded="true"] { opacity: 1; }
-@media (hover: hover) { .msg.you:hover .msg-menu .menu-btn { opacity: 1; } }
+.menu-btn.msg-menu { opacity: 0; }
+.msg.you:focus-within .menu-btn.msg-menu, .menu-btn.msg-menu[aria-expanded="true"] { opacity: 1; }
+@media (hover: hover) { .msg.you:hover .menu-btn.msg-menu { opacity: 1; } }
 
 /* Menus (menu.ts): under their button, 4px off it, opaque, still. */
 .menu-wrap { position: relative; display: inline-flex; flex: none; }
@@ -542,7 +569,8 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
   .meter-track { border: 1px solid CanvasText; }
   .meter-fill { background: CanvasText; }
   .tag, .act-tag { border: 1px solid CanvasText; }
-  .act-mark, .wl-mark { background: CanvasText; }
+  .act-mark, .wl-mark, .act-icon { background: CanvasText; }
+  .note-sep::before, .note-sep::after { background: CanvasText; }
   .dock { border: 1px solid CanvasText; }
   .dock .card { border: 0; }
   .dock button[data-key]::after { outline: 1px solid CanvasText; outline-offset: -1px; }

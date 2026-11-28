@@ -121,7 +121,7 @@ const namesOr = (names: readonly string[], one: string, many: string) => {
 };
 
 /** A group's label: what it did most (run > tool > explore), the rest after it, and how many failed. */
-export interface GroupLabel { verb: string; object: string; rest: string; failed: number }
+export interface GroupLabel { verb: string; object: string; rest: string; failed: number; /** What it did most, for its icon. */ kind: "run" | "tool" | "search" }
 
 export function groupLabel(tools: readonly ToolItem[], live = false): GroupLabel {
   const by = (s: ToolShape | ToolShape[]) => tools.filter(t => ([] as ToolShape[]).concat(s).includes(toolShape(t)));
@@ -134,10 +134,10 @@ export function groupLabel(tools: readonly ToolItem[], live = false): GroupLabel
   const failed = tools.filter(t => t.state === "failed" || (t.exitCode !== undefined && t.exitCode !== 0)).length;
   const join = (parts: string[]) => parts.filter(Boolean).join(", ");
   if (commands.length) {
-    return { verb: live ? "Running" : "Ran", object: count(commands.length, "command", "commands"), rest: join([usedPart && `used ${usedPart}`, readPart && `read ${readPart}`, searchPart]), failed };
+    return { verb: live ? "Running" : "Ran", object: count(commands.length, "command", "commands"), rest: join([usedPart && `used ${usedPart}`, readPart && `read ${readPart}`, searchPart]), failed, kind: "run" };
   }
-  if (used.length) return { verb: live ? "Using" : "Used", object: usedPart, rest: join([readPart && `read ${readPart}`, searchPart]), failed };
-  return { verb: live ? "Exploring" : "Explored", object: join([readPart, searchPart]), rest: "", failed };
+  if (used.length) return { verb: live ? "Using" : "Used", object: usedPart, rest: join([readPart && `read ${readPart}`, searchPart]), failed, kind: "tool" };
+  return { verb: live ? "Exploring" : "Explored", object: join([readPart, searchPart]), rest: "", failed, kind: "search" };
 }
 
 /** An edit's counts from its diff, and only their non-zero sides as a row shows them ("+3 −1", "+4"). */
