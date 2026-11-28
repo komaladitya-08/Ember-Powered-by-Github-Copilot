@@ -25,6 +25,12 @@ describe("the coding session's words", () => {
     expect(copy.busyHint("Command")).toContain("Command+Enter steers");
   });
 
+  it("asks what to do in the project as the start flow's heading", () => {
+    expect(copy.startHeading("app")).toBe("What should Copilot do in “app”?");
+    expect(copy.startHeading(undefined)).toBe("What should Copilot do?");
+    expect(copy.START_MESSAGE_PLACEHOLDER).toBe("Describe the task. Enter starts the session and sends it.");
+  });
+
   it("uses straight apostrophes, curly quotes and no tracked capitals", () => {
     const src = fs.readFileSync("app/renderer/code/copy-session.ts", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(src).not.toMatch(/’/);

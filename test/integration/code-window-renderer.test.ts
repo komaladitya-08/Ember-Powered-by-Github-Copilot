@@ -80,7 +80,9 @@ describe.skipIf(gate)("the coding window", () => {
     // ── The start flow ──
     await page.locator("#side-new").click();
     await expect.poll(() => page.locator("#start-view").isVisible()).toBe(true);
-    expect(await focusedText(page)).toBe("New session");
+    // A composer: the box has the focus, the heading names the project, the chips choose where and how.
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe("start-text");
+    expect(await page.locator("#start-title").textContent()).toBe("What should Copilot do in “app”?");
     await expect.poll(() => page.locator("#start-model option").allTextContents()).toEqual(["Default model", "GPT-5.5", "Claude Sonnet 5", "GPT-5.4 mini"]);
     await page.locator("#start-project").selectOption("p-app");
     await page.getByLabel("In a new worktree").check();
@@ -89,19 +91,19 @@ describe.skipIf(gate)("the coding window", () => {
     expect(await page.locator("#start-effort option").allTextContents()).toEqual(["Default (Medium)", "Low", "Medium", "High", "Extra high"]);
     await page.locator("#start-effort").selectOption("high");
     await page.locator("#start-agent-mode").selectOption("interactive");
-    await page.locator("#start-name").fill("Return to the page after sign-in");
-    await page.getByRole("button", { name: "Start session" }).click();
+    // Enter creates the session, then sends what was typed as its first message.
+    await page.locator("#start-text").fill("Make sign-in go back to the page people came from");
+    await page.locator("#start-text").press("Enter");
     await expect.poll(() => calls(page)).toContainEqual(expect.stringMatching(/^create:/));
     const created = JSON.parse((await calls(page)).find(c => c.startsWith("create:"))!.slice(7));
-    expect(created).toEqual({ projectId: "p-app", isolation: "worktree", baseBranch: "main", model: "gpt-5.5", reasoningEffort: "high", agentMode: "interactive", permissionMode: "manual", name: "Return to the page after sign-in" });
-    await expect.poll(() => page.locator("#session-title").textContent()).toBe("Return to the page after sign-in");
+    expect(created).toEqual({ projectId: "p-app", isolation: "worktree", baseBranch: "main", model: "gpt-5.5", reasoningEffort: "high", agentMode: "interactive", permissionMode: "manual" });
+    await expect.poll(() => page.locator("#session-title").textContent()).toBe("New session");
     expect(await page.locator("#session-where").textContent()).toBe("app · worktree ember/new-session · In the sandbox");
     const sid = (await calls(page)).find(c => c.startsWith("attach:s-new"))!.slice(7);
 
-    // ── A message, the streamed reply and a command's row ──
-    await page.locator("#composer-text").fill("Make sign-in go back to the page people came from");
-    await page.locator("#composer-text").press("Enter");
-    expect(await calls(page)).toContain(`send:${sid}:-:Make sign-in go back to the page people came from`);
+    // ── The message, the streamed reply and a command's row ──
+    await expect.poll(() => calls(page)).toContain(`send:${sid}:-:Make sign-in go back to the page people came from`);
+    expect((await calls(page)).findIndex(c => c.startsWith("create:"))).toBeLessThan((await calls(page)).findIndex(c => c.startsWith(`send:${sid}`)));
     const log = page.locator("#transcript");
     await expect.poll(() => log.locator(".msg.copilot").first().innerText()).toContain("I'll run the login tests first, then fix the handler.");
     expect(await log.locator(".msg.copilot strong").first().textContent()).toBe("fix");
@@ -119,7 +121,7 @@ describe.skipIf(gate)("the coding window", () => {
     expect(await card.locator(".card-actions button").allTextContents()).toEqual(["Allow once", "Allow for this session", "Don't allow"]);
     expect(await card.locator(".d-add .sr").first().textContent()).toBe("Added: ");
     expect(await card.locator(".card-assisted").textContent()).toBe("The assisted check leaves this to you. Its reason: It changes how sign-in redirects, which you didn't ask to change in this way.");
-    await expect.poll(() => page.locator("#live-asks").textContent()).toBe("Copilot asks in “Return to the page after sign-in”: Change a file?");
+    await expect.poll(() => page.locator("#live-asks").textContent()).toBe("Copilot asks in “New session”: Change a file?");
     await expect.poll(() => page.locator("#needs-words").textContent()).toBe("Copilot is waiting for you");
     await page.locator("#needs-go").focus();
     await page.keyboard.press("Enter");
@@ -184,7 +186,7 @@ describe.skipIf(gate)("the coding window", () => {
     await expect.poll(() => page.locator("#composer-note").textContent()).toBe(modeRefused("permission", "allow-all", "manual"));
     expect(await page.locator("#pick-permissions").inputValue()).toBe("manual");
     const stop = page.locator("#composer-stop");
-    expect(await stop.getAttribute("aria-label")).toBe("Stop: Return to the page after sign-in");
+    expect(await stop.getAttribute("aria-label")).toBe("Stop: New session");
     await stop.click();
     expect(await calls(page)).toContain(`interrupt:${sid}`);
     await expect.poll(() => log.locator(".note.n-abort").count()).toBe(1);

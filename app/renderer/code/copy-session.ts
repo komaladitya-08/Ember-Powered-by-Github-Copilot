@@ -53,6 +53,11 @@ export const EDIT_BUSY = "Copilot is still working. Stop the turn first, then se
 export const EDIT_GONE = "That message can't be gone back to any more. Your words are still in the box.";
 export function editFailed(reason: string): string { return `It couldn't go back to before that message: ${reason}`; }
 
+// ───── Starting a session from a composer ─────
+export function startHeading(project: string | undefined): string { return project ? `What should Copilot do in “${project}”?` : "What should Copilot do?"; }
+export const START_MESSAGE = "First message to Copilot (optional)";
+export const START_MESSAGE_PLACEHOLDER = "Describe the task. Enter starts the session and sends it.";
+
 // ───── The composer ─────
 /** What the box's keys do while a turn runs (its button's and the box's description), with the modifier this page holds. */
 export function busyHint(mod: "Command" | "Ctrl"): string {

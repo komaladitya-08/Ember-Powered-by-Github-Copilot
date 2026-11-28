@@ -257,12 +257,12 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
 .card-form .field { display: grid; gap: 4px; }
 .check { display: flex; align-items: center; gap: 8px; color: var(--label); font: var(--type-callout); }
 .card :is(textarea, input[type="text"], input[type="number"], input[type="email"], input[type="url"], input[type="date"], select),
-.start-form :is(input[type="text"], select), .q-edit {
+.start-form input[type="text"], .q-edit {
   box-sizing: border-box; width: 100%; min-width: 0; min-height: calc(28px * var(--text-scale)); padding: 4px 8px; border: 0; border-radius: var(--r-xs);
   background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--control-edge); font: var(--type-callout);
 }
 .card textarea, .q-edit { resize: vertical; }
-.card :is(textarea, input, select):focus-visible, .start-form :is(input, select):focus-visible, .q-edit:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--control-edge), var(--focus-ring); }
+.card :is(textarea, input, select):focus-visible, .start-form input[type="text"]:focus-visible, .q-edit:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--control-edge), var(--focus-ring); }
 .card-problem { margin: 0; color: var(--red-text); font: var(--type-footnote); }
 .card-problem:empty { display: none; }
 .card-problem p { margin: 0; }
@@ -378,7 +378,6 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
   text-overflow: ellipsis;
 }
 .picker select { field-sizing: content; border-radius: var(--r-capsule); padding-left: 10px; color: var(--label-2); }
-.start-form select { max-width: none; padding-right: 28px; font: var(--type-callout); }
 .picker::after, .select-wrap::after {
   content: ""; position: absolute; right: 7px; top: 50%; margin-top: -5px; width: 10px; height: 10px; pointer-events: none;
   background: var(--label-2); -webkit-mask: var(--icon-updown) center / contain no-repeat;
@@ -442,19 +441,26 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
 
 /* ───── The start flow ───── */
 .start-view, .customise-view { overflow: auto; }
-.start-inner { max-width: 640px; margin: 0 auto; padding: 24px; }
-.start-inner h1, .c-head h1 { margin: 0 0 6px; font: var(--type-title-3); letter-spacing: -0.017em; text-wrap: balance; }
+/* Starting a session from a composer (P0-9): a heading, chips for where it works, and the same one box. */
+.start-inner { box-sizing: border-box; max-width: 880px; margin: 0 auto; padding: max(24px, 12vh) 24px 24px; }
+.start-inner h1, .c-head h1 { margin: 0 0 14px; font: var(--type-title-3); letter-spacing: -0.017em; text-wrap: balance; }
 .start-inner h1:focus, .c-head h1:focus { outline: none; }
 .lead { margin: 0 0 16px; color: var(--label-2); font: var(--type-callout); text-wrap: pretty; }
-.start-form .group { display: grid; gap: 14px; margin: 0 0 16px; padding: 14px 16px; border-radius: var(--r-lg); background: var(--surface-1); box-shadow: var(--group-edge); }
-.start-form .field { display: grid; gap: 6px; min-width: 0; }
-.start-form label, .start-form legend { font: var(--type-callout); font-weight: 500; }
-.start-form fieldset { margin: 0; padding: 0; border: 0; }
-.start-form legend { padding: 0; margin-bottom: 6px; }
-.start-form .radio { display: flex; align-items: center; gap: 8px; min-height: 28px; font-weight: 400; }
-.start-form input[type="radio"] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
-.start-form input[type="radio"]:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 50%; }
-.start-form .actions { display: flex; justify-content: flex-end; gap: 8px; }
+.start-form { display: grid; gap: 8px; }
+.start-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.segmented { display: inline-flex; margin: 0; padding: 2px; border: 0; border-radius: var(--r-capsule); background: var(--wash-7); box-shadow: inset 0 0 0 1px var(--control-edge); }
+.seg { position: relative; display: inline-flex; cursor: pointer; }
+.seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: inline-flex; align-items: center; min-height: calc(20px * var(--text-scale)); padding: 0 10px; border-radius: var(--r-capsule); color: var(--label-2); font: var(--type-footnote); font-weight: 500; }
+.seg input:checked + span { background: var(--surface-0); color: var(--label); font-weight: 600; box-shadow: inset 0 0 0 1px var(--control-edge); }
+.seg input:focus-visible + span { box-shadow: var(--focus-ring); }
+.seg input:disabled + span { opacity: 0.4; }
+.start-base { display: inline-flex; align-items: center; gap: 6px; color: var(--label-2); font: var(--type-footnote); }
+.start-base[hidden] { display: none; }
+.start-form .start-base input { width: 12em; min-height: calc(24px * var(--text-scale)); }
+.start-box #start-text { box-sizing: border-box; display: block; width: 100%; field-sizing: content; min-height: calc(88px * var(--text-scale)); max-height: 40vh; padding: 8px 4px; resize: none; border: 0; background: none; font: var(--type-body); outline: none; }
+.start-box:has(#start-text:focus-visible) { box-shadow: inset 0 0 0 1px var(--control-edge), var(--focus-ring); }
+.start-notes { display: grid; gap: 2px; }
 .start-status { margin: 8px 0 0; color: var(--label-2); font: var(--type-footnote); text-align: end; }
 .start-problem { margin: 0 0 12px; color: var(--red-text); font: var(--type-footnote); }
 .start-problem:empty { display: none; }
@@ -523,7 +529,9 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
   .menu-item:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
   .compose-box:has(#composer-text:focus-visible) { outline: 2px solid Highlight; }
   .card :is(textarea, input[type="text"], input[type="number"], input[type="email"], input[type="url"], input[type="date"], select),
-  .start-form :is(input[type="text"], select) { border: 1px solid ButtonText; }
+  .start-form input[type="text"], .segmented { border: 1px solid ButtonText; }
+  .seg input:checked + span { outline: 2px solid Highlight; outline-offset: -2px; }
+  .start-box { border: 1px solid ButtonText; }
   .s-row.current, .c-link[aria-current="true"], .pal-item.on, .cmp.on { outline: 2px solid Highlight; outline-offset: -2px; }
   .tab[aria-selected="true"] { border-bottom: 2px solid Highlight; }
   .tool, .card, .md-code, .problem, .queue, .start-form .group, .c-pane, .popup, .palette, .needs-bar, .diff-lines, .tool-output, .tool-command, .card-code { border: 1px solid CanvasText; }
