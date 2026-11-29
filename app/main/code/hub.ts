@@ -36,7 +36,10 @@ import { boundData, EventLog, eventRedactor } from "./events";
 import { CODE_REFUSALS, isInside, reachesEmberData, refuse, rpcFailure, rpcRefusal } from "./guards";
 import { FolderPathRefused, listFolder, readFolderFile } from "./folder";
 import { KeptMissing, hideMcpSecrets, holdsKept, keptMerged } from "./mcp-secrets";
-import { COMPANION_REFUSALS, CompanionPace, companionRefusal } from "./companion";
+import {
+  COMPANION_REFUSALS, CompanionGrants, CompanionPace, actAnnouncement, approvalAllowed, asksToApprove, companionGate, managedRequest,
+  opCall, provenanceOf, saysVerbatim, snapshotText, type CompanionAct, type CompanionOp, type CompanionWords, type ExplicitDetail, type GateFacts,
+} from "./companion";
 import type { RequestChange } from "./pending";
 import { codeDir } from "./runtime";
 import { siblingDenials } from "./state";
@@ -74,7 +77,15 @@ export type CodeCommand =
   | { type: "sessionOptions"; sessionId: string }
   | { type: "configure"; sessionId: string; options: CodeSessionOptions }
   | { type: "prune"; olderThanDays: number; dryRun: boolean }
-  | { type: "exportSession"; sessionId: string };
+  | { type: "exportSession"; sessionId: string }
+  /** The companion's: a folder the person named (in their words) or one inside a project, added as a project. */
+  | { type: "addProjectAt"; where: { folder: string } | { projectId: string; subfolder: string } }
+  /** The companion's: a new session in the same project, started with Copilot's summary of this one. */
+  | { type: "handoff"; sessionId: string }
+  /** The companion's named operations (companion.ts `opCall`): fixed SDK methods with params Ember builds. */
+  | { type: "op"; sessionId?: string; op: CompanionOp }
+  /** The window: the session it shows now (null: none), whether or not it has the focus. */
+  | { type: "shown"; sessionId: string | null };
 
 /** What each command answers. */
 export interface CodeAnswers {
@@ -106,6 +117,10 @@ export interface CodeAnswers {
   configure: CodeDone<CodeSessionOptions>;
   prune: CodeDone<CodePrune>;
   exportSession: CodeDone;
+  addProjectAt: CodeDone<CodeProject>;
+  handoff: CodeDone<CodeSessionRow>;
+  op: CodeDone<unknown>;
+  shown: void;
 }
 
 /** Where a change goes: one window's events, or every window's rows and requests. */
@@ -155,6 +170,11 @@ export interface CodeHubDeps {
   /** Opens a session (SessionRuntime.open; a fake in tests). */
   open?: (o: SessionRuntimeOptions) => Promise<CodeSessionLike>;
   now?: () => number;
+  /**
+   * Says a dangerous act the companion did, in the bubble and, where replies are spoken, aloud (main.ts): Ember's own
+   * words from the act (companion.ts `actAnnouncement`), never the model's. None: nothing is said (tests).
+   */
+  announce?: (line: string) => void;
 }
 
 /** Image types an attachment is sent as a blob for, by extension. */
@@ -183,6 +203,12 @@ export class CodeHub {
   private readonly now: () => number;
   /** The companion's commands a minute (companion.ts CompanionPace). */
   private readonly pace: CompanionPace;
+  /** What one request of the person's lets the companion do of the dangerous acts: once each (companion.ts). */
+  private readonly grants = new CompanionGrants();
+  /** The session each coding window (by its id) shows, focused or not (`shown`): "this session" to the companion. */
+  private readonly showing = new Map<string, string>();
+  /** The permission rules the companion added, by session (Copilot has no method that lists the rules in force). */
+  private readonly companionRules = new Map<string, { kind: string; argument: string | null; scope: "session" | "location" }[]>();
 
   constructor(private readonly d: CodeHubDeps) {
     this.index = d.index ?? new SessionIndex(indexFile(codeDir(d.userData)), d.log).load();
@@ -200,19 +226,32 @@ export class CodeHub {
     return null;
   }
 
-  /** Runs one command for `actor` (`from`: the window that sent it, for its events). Never throws. */
-  async dispatch<C extends CodeCommand>(command: C, actor: CodeActor, from = "window"): Promise<CodeAnswers[C["type"]]> {
+  /**
+   * Runs one command for `actor` (`from`: the window that sent it, for its events). Never throws. `words`: for the
+   * companion, the person's words of the turn under way and where they came from (companion.ts CompanionWords): what it
+   * may do is held here by the act's class, those words and the act's own facts (`companionGate`), never by the prompt.
+   */
+  async dispatch<C extends CodeCommand>(command: C, actor: CodeActor, from = "window", words?: CompanionWords): Promise<CodeAnswers[C["type"]]> {
     try {
       if (actor === "companion") {
-        // What the companion may ask, and how fast, is the hub's to hold (companion.ts), never the prompt's.
-        const why = companionRefusal(command) ?? (command.type !== "stopAll" && !this.pace.take() ? COMPANION_REFUSALS.paced : null);
-        this.record(null, { phase: "companion", command: command.type, ...(why ? { refused: true } : {}) });
+        const facts = this.gateFacts(command);
+        const gate = companionGate(command, words, facts);
+        let why = gate.refused ?? this.companionHolds(command, words);
+        if (!why && command.type !== "stopAll" && !this.pace.take()) why = COMPANION_REFUSALS.paced;
+        // One request authorises one dangerous act (or the set it named): taken before it runs, never given back.
+        if (!why && gate.cls === "explicit" && !(words && this.grants.take(words, gate.act))) why = COMPANION_REFUSALS.spent;
+        const about = this.sessionOf(command);
+        this.record(null, { phase: "companion", command: command.type, act: gate.act, class: gate.cls, provenance: provenanceOf(words), ...(about ? { about } : {}), ...(why ? { refused: true } : {}) });
         if (why) return refuse(why) as unknown as CodeAnswers[C["type"]];
+        const names = gate.cls === "explicit" ? this.namesOf(command) : {};
+        const done = await this.run(command, "companion", from) as CodeAnswers[C["type"]];
+        if (gate.cls === "explicit" && done && typeof done === "object" && (done as { ok?: unknown }).ok === true) this.companionDid(gate.act, command, words, names);
+        return done;
       }
       return await this.run(command, actor, from) as CodeAnswers[C["type"]];
     } catch (err) {
       if (command.type === "list") return { projects: this.index.projects(), sessions: [] } as unknown as CodeAnswers[C["type"]];
-      if (command.type === "detach" || command.type === "stopAll" || command.type === "markRead") return undefined as unknown as CodeAnswers[C["type"]];
+      if (command.type === "detach" || command.type === "stopAll" || command.type === "markRead" || command.type === "shown") return undefined as unknown as CodeAnswers[C["type"]];
       if (!(err instanceof CodeUnavailable) && !(err instanceof FolderRefused)) this.d.log?.warn("code.command_failed", { command: command.type, err: err instanceof Error ? err.name : "unknown" });
       return refuse(this.why(err)) as unknown as CodeAnswers[C["type"]];
     }
@@ -248,12 +287,16 @@ export class CodeHub {
       case "listFolder": return this.listFolder(c.sessionId, c.relDir);
       case "readFile": return this.readFile(c.sessionId, c.relPath);
       case "settings": return this.settings(c.projectId);
-      case "setSettings": return this.setSettings(c.change, actor);
+      case "setSettings": return this.setSettings(actor === "companion" ? this.mergedSettings(c.change) : c.change, actor);
       case "projectFolders": return this.projectFolders(c.projectId, c.change, actor);
       case "sessionOptions": return this.sessionOptions(c.sessionId);
       case "configure": return this.configure(c.sessionId, c.options, actor);
       case "prune": return this.prune(c.olderThanDays, c.dryRun, actor);
       case "exportSession": return this.exportSession(c.sessionId, actor);
+      case "addProjectAt": return this.addProjectAt(c.where);
+      case "handoff": return this.handoff(c.sessionId, actor);
+      case "op": return this.op(c.sessionId, c.op, actor);
+      case "shown": this.shownIn(c.sessionId, from); return undefined;
     }
   }
 
@@ -505,6 +548,8 @@ export class CodeHub {
     if (m.prompt.length > CODE_LIMITS.prompt) throw new CodeUnavailable(CODE_REFUSALS.prompt);
     if ((m.attachments?.length ?? 0) > CODE_LIMITS.attachments) throw new CodeUnavailable(CODE_REFUSALS.tooMany);
     const s = await this.ensureOpen(m.sessionId);
+    // The companion attaches only files main listed in the session's folder (listFolder), never a path it wrote.
+    if (actor === "companion" && (m.attachments ?? []).some(a => a.type !== "file" || !this.offered.get(m.sessionId)?.has(a.path))) throw new CodeUnavailable(COMPANION_REFUSALS.attachments);
     const attachments = (m.attachments ?? []).map(a => this.checkedAttachment(m.sessionId, s.folder, a));
     if (!this.record(m.sessionId, { phase: "sent", by: actor, chars: m.prompt.length, attachments: attachments.length, ...(m.mode ? { mode: m.mode } : {}) })) throw new CodeUnavailable(CODE_REFUSALS.audit);
     const messageId = await s.send({ prompt: m.prompt, ...(attachments.length ? { attachments } : {}), ...(m.mode ? { mode: m.mode } : {}), ...(m.agentMode ? { agentMode: m.agentMode } : {}) });
@@ -546,8 +591,6 @@ export class CodeHub {
   private async respond(a: CodeRequestAnswer, actor: CodeActor): Promise<CodeDone> {
     const s = this.sessions.get(a.sessionId);
     if (!s || s.closed) return refuse(CODE_REFUSALS.request);
-    // The companion reads a request out; the person answers it (docs/CODING-APP.md §5: not in the first release).
-    if (actor === "companion") return refuse(CODE_REFUSALS.companionAnswer);
     await s.respond(a.requestId, a.kind, a.payload, actor);
     return { ok: true };
   }
@@ -643,6 +686,8 @@ export class CodeHub {
     this.unread.delete(id);
     this.offered.delete(id);
     for (const [w, s] of this.looking) if (s === id) this.looking.delete(w);
+    for (const [w, s] of this.showing) if (s === id) this.showing.delete(w);
+    this.companionRules.delete(id);
     this.record(id, { phase: "end", by: actor, removed: true });
     this.d.emit(CODE_IPC.row, { removed: id });
     return { ok: true };
@@ -797,6 +842,7 @@ export class CodeHub {
   /** A coding window closed: it watches and looks at nothing any more. */
   windowGone(from: string): void {
     this.looking.delete(from);
+    this.showing.delete(from);
     for (const set of this.watchers.values()) set.delete(from);
   }
 
@@ -1107,6 +1153,203 @@ export class CodeHub {
   projectNameOf(id: string): string {
     const p = this.index.session(id)?.projectId;
     return (p && this.index.project(p)?.name) || "";
+  }
+
+  // ── The companion ────────────────────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * The most the companion may set a session's permission mode to: the person's own `maxCompanionMode`, else their
+   * default permission mode (manual without one), within what the organisation leaves open.
+   */
+  companionCeiling(projectId?: string): CodePermissionMode {
+    const d = this.userDefaults(projectId);
+    const want = d.maxCompanionMode ?? d.permissionMode ?? "manual";
+    const open = this.d.policy()?.permissionModes ?? [];
+    return open.includes(want) ? want : "manual";
+  }
+
+  /** The companion's change to defaults, added to the scope's own (a change replaces them): it never clears the rest. */
+  private mergedSettings(c: CodeSettingsChange): CodeSettingsChange {
+    if (!c.defaults) return c;
+    const now = c.projectId ? this.index.project(c.projectId)?.defaults ?? {} : this.index.defaults();
+    return { ...c, defaults: { ...now, ...c.defaults } };
+  }
+
+  /** What the companion gate needs of the hub's state: a session's mode now, the ceiling, what the words must name. */
+  private gateFacts(c: CodeCommand): GateFacts {
+    const sid = this.sessionOf(c);
+    const projectId = sid ? this.index.session(sid)?.projectId : c.type === "create" ? c.options.projectId : undefined;
+    const facts: GateFacts = { ceiling: this.companionCeiling(projectId) };
+    if (c.type === "setPermissionMode") {
+      const s = this.sessions.get(c.sessionId);
+      facts.currentMode = s && !s.closed ? s.permissionMode : this.index.session(c.sessionId)?.permissionMode ?? "manual";
+    }
+    let detail: ExplicitDetail | undefined;
+    if (c.type === "removeProject") detail = { verbatim: this.index.project(c.projectId)?.name ?? c.projectId };
+    if (c.type === "setPermissionMode") detail = { mode: c.mode };
+    if (c.type === "op") {
+      const o = c.op;
+      if (o.name === "shell") detail = { verbatim: o.command };
+      if (o.name === "rules.add" || o.name === "rules.remove") detail = { verbatim: o.argument ?? o.kind };
+      if (o.name === "plugins.install") detail = { verbatim: o.source };
+      if (o.name === "plugins.update" || o.name === "plugins.uninstall") detail = { verbatim: o.plugin };
+    }
+    return detail ? { ...facts, detail } : facts;
+  }
+
+  /** The session a command is about, if one. */
+  private sessionOf(c: CodeCommand): string | undefined {
+    if (c.type === "respond") return c.answer.sessionId;
+    if (c.type === "send") return c.message.sessionId;
+    if (c.type === "op") return c.sessionId;
+    return "sessionId" in c && typeof c.sessionId === "string" ? c.sessionId : undefined;
+  }
+
+  /**
+   * What holds the companion's answer to a request beyond its class: the request still waiting; never one the
+   * organisation holds to the person; an approval only of the shapes it may give (approve-once at most: companion.ts
+   * `approvalAllowed`), a question's choice only one the person's words name; and no approval at all where what the
+   * conversation read this turn, or the session's own text, asked an agent to approve (`asksToApprove`).
+   */
+  private companionHolds(c: CodeCommand, words: CompanionWords | undefined): string | null {
+    if (c.type === "send") return (c.message.attachments ?? []).some(a => a.type !== "file" || !this.offered.get(c.message.sessionId)?.has(a.path)) ? COMPANION_REFUSALS.attachments : null;
+    if (c.type !== "respond") return null;
+    const a = c.answer;
+    const s = this.sessions.get(a.sessionId);
+    const r = s && !s.closed ? s.requests().find(x => x.requestId === a.requestId) : undefined;
+    if (!r || r.kind !== a.kind) return CODE_REFUSALS.request;
+    if (managedRequest(r)) return COMPANION_REFUSALS.managed;
+    if (this.refusesOnly(a.kind, a.payload)) return null;
+    if (!approvalAllowed(r.kind, a.payload, r.choices)) return COMPANION_REFUSALS.approveOnce;
+    if (r.kind === "user-input") {
+      const answer = (a.payload as { answer?: unknown }).answer;
+      if (typeof answer !== "string" || !saysVerbatim(words?.words ?? "", answer)) return COMPANION_REFUSALS.notExplicit;
+    }
+    if (words?.tainted || asksToApprove(this.sessionTexts(a.sessionId, r))) return COMPANION_REFUSALS.tainted;
+    return null;
+  }
+
+  private refusesOnly(kind: CodePendingRequest["kind"], payload: unknown): boolean {
+    return companionGate({ type: "respond", answer: { sessionId: "", requestId: "", kind, payload } }, undefined).act === "requests.refuse";
+  }
+
+  /** The text a session's held events and a request carry, for `asksToApprove`: bounded, newest last. */
+  private sessionTexts(id: string, r?: CodePendingRequest): string[] {
+    const held = (this.logs.get(id)?.held() ?? []).slice(-300);
+    const out: string[] = [];
+    let size = 0;
+    for (const e of [...held].reverse()) {
+      let t = "";
+      try { t = JSON.stringify(e.event.data ?? "") ?? ""; } catch { /* unreadable: nothing of it */ }
+      size += t.length;
+      if (size > 400_000) break;
+      out.push(t.replace(/\\n/g, "\n").replace(/\\"/g, "\""));
+    }
+    if (r) { try { out.push(JSON.stringify(r.data ?? "")); } catch { /* unreadable: nothing of it */ } }
+    return out;
+  }
+
+  /** A dangerous act the companion did: said in the bubble in Ember's words and audited with the provenance. */
+  private companionDid(act: CompanionAct, c: CodeCommand, words: CompanionWords | undefined, before: { session?: string; project?: string }): void {
+    const sid = this.sessionOf(c);
+    const detail = c.type === "op" && c.op.name === "shell" ? c.op.command
+      : c.type === "op" && (c.op.name === "rules.add" || c.op.name === "rules.remove") ? (c.op.argument === null ? c.op.kind : `${c.op.kind}(${c.op.argument})`)
+      : c.type === "op" && c.op.name === "plugins.install" ? c.op.source
+      : c.type === "op" && (c.op.name === "plugins.update" || c.op.name === "plugins.uninstall") ? c.op.plugin
+      : c.type === "setPermissionMode" ? c.mode : undefined;
+    this.record(sid ?? null, { phase: "companion-act", act, by: "companion", provenance: provenanceOf(words) });
+    const line = actAnnouncement(act, { ...before, ...(detail ? { detail } : {}) });
+    if (line) { try { this.d.announce?.(line); } catch (err) { this.d.log?.warn("code.announce_failed", { err: err instanceof Error ? err.name : "unknown" }); } }
+  }
+
+  /** What an announcement names, read before the act (a deleted session's name is gone after it). */
+  private namesOf(c: CodeCommand): { session?: string; project?: string } {
+    const sid = this.sessionOf(c);
+    const name = sid ? this.row(sid)?.name : undefined;
+    const project = c.type === "removeProject" ? this.index.project(c.projectId)?.name : sid ? this.projectNameOf(sid) : undefined;
+    return { ...(name ? { session: name } : {}), ...(project ? { project } : {}) };
+  }
+
+  /** A folder the person named in their own words (the gate checked it), or one inside a project, as a project. */
+  private async addProjectAt(where: { folder: string } | { projectId: string; subfolder: string }): Promise<CodeDone<CodeProject>> {
+    this.gate();
+    let folder: string;
+    if ("folder" in where) {
+      if (!path.isAbsolute(where.folder)) return refuse(COMPANION_REFUSALS.folder);
+      folder = where.folder;
+    } else {
+      const p = this.index.project(where.projectId);
+      if (!p) return refuse(CODE_REFUSALS.project);
+      folder = path.resolve(p.folder, where.subfolder);
+      if (!isInside(folder, p.folder) || folder === p.folder) return refuse(CODE_REFUSALS.folderPath);
+    }
+    return { ok: true, value: await this.projectFor(folder) };
+  }
+
+  /** A new session in the same project, its first message Copilot's summary of this one (`history.summarizeForHandoff`). */
+  private async handoff(id: string, actor: CodeActor): Promise<CodeDone<CodeSessionRow>> {
+    this.gate();
+    const rec = this.index.session(id);
+    if (!rec) return refuse(CODE_REFUSALS.unknown);
+    await this.ensureOpen(id);
+    const sum = await this.rpc({ scope: "session", sessionId: id, method: "history.summarizeForHandoff", params: {} });
+    if (!sum.ok) return sum;
+    const summary = (sum.value && typeof sum.value === "object" ? (sum.value as { summary?: unknown }).summary : undefined);
+    if (typeof summary !== "string" || !summary.trim()) return refuse(CODE_REFUSALS.rpcFailed);
+    const made = await this.create({ projectId: rec.projectId, isolation: rec.isolation }, actor);
+    if (!made.ok) return made;
+    const sent = await this.send({ sessionId: made.value.id, prompt: `Carry on from this summary of an earlier session:\n\n${summary.slice(0, 20_000)}` }, actor);
+    if (!sent.ok) return sent;
+    return made;
+  }
+
+  /** One of the companion's named operations (companion.ts `opCall`), through the window's own RPC path and guards. */
+  private async op(sessionId: string | undefined, op: CompanionOp, actor: CodeActor): Promise<CodeDone<unknown>> {
+    this.gate();
+    if (op.name === "rules.list") return { ok: true, value: sessionId ? this.companionRules.get(sessionId) ?? [] : [] };
+    const call = opCall(op, { requestId: `ember-${crypto.randomUUID()}` });
+    if (!call) return refuse(CODE_REFUSALS.badArgs);
+    if (call.scope === "session") {
+      if (!sessionId || (!this.index.session(sessionId) && !this.sessions.has(sessionId))) return refuse(CODE_REFUSALS.unknown);
+      await this.ensureOpen(sessionId);
+    }
+    const r = await this.rpc({ scope: call.scope, ...(call.scope === "session" ? { sessionId } : {}), method: call.method, params: call.params });
+    if (r.ok && sessionId && (op.name === "rules.add" || op.name === "rules.remove")) {
+      const list = (this.companionRules.get(sessionId) ?? []).filter(x => !(x.kind === op.kind && x.argument === op.argument && x.scope === op.scope));
+      this.companionRules.set(sessionId, op.name === "rules.add" ? [...list, { kind: op.kind, argument: op.argument, scope: op.scope }] : list);
+    }
+    this.record(sessionId ?? null, { phase: "op", by: actor, op: op.name, ...(r.ok ? {} : { refused: true }) });
+    return r;
+  }
+
+  /** The window `from` shows session `id` (or none), focused or not. */
+  private shownIn(id: string | null, from: string): void {
+    if (id && (this.index.session(id) || this.sessions.has(id))) this.showing.set(from, id);
+    else this.showing.delete(from);
+  }
+
+  /** Every session's row, for the companion's words of "this session" and "the one working": none while sessions may not run. */
+  companionRows(): CodeSessionRow[] {
+    if (this.refusal()) return [];
+    const ids = new Set([...this.index.sessionIds(), ...this.sessions.keys()]);
+    return [...ids].map(id => this.row(id)).filter((r): r is CodeSessionRow => !!r);
+  }
+
+  /** The session a coding window shows now (the latest window's), or null. */
+  shownSession(): string | null {
+    const all = [...this.showing.values()];
+    return all.length ? all[all.length - 1] : null;
+  }
+
+  /**
+   * What the conductor is told of the coding app at the start of a turn (companion.ts `snapshotText`): the session
+   * shown, those working, what waits. Reads only this run's own state; "" while sessions may not run or there is none.
+   */
+  companionSnapshot(): string {
+    if (this.refusal()) return "";
+    const rows = this.companionRows();
+    const shownId = this.shownSession();
+    return snapshotText({ shown: rows.find(r => r.id === shownId) ?? null, sessions: rows, waiting: this.waiting(), projectOf: id => this.projectNameOf(id) });
   }
 
   /** One audit entry; one that can't be written stops the session it is about (fail closed). Returns whether it was written. */

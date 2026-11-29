@@ -48,7 +48,13 @@ function start(api: EmberCodeApi): void {
   // Main says whether the microphone is open for a request (Home's own rule, voiceHoldsLive): the lines hold meanwhile.
   api.onMicHeld(setMicHeld);
   // Main asks for a session to show (the companion's show_coding_session, or "Open it" on Ember's word of a request).
-  api.onShow?.(id => { if (app.state.sessions.byId[id]) { void app.openSession(id); app.draw(); } });
+  // With a place, it opens a panel tab ("tasks" is the Agents tab) or a Customise section by its label too.
+  api.onShow?.((id, place) => {
+    if (id && app.state.sessions.byId[id]) void app.openSession(id);
+    if (place?.tab) app.setUi({ panelTab: place.tab === "tasks" ? "agents" : place.tab, panelOpen: true });
+    if (place?.customise) { app.showView({ kind: "customise", section: sectionId(place.customise) }); }
+    app.draw();
+  });
 
   const chord = `${primaryKey(navigator.userAgent)}+K`;
   let lastWork: MainView = { kind: "none" };
@@ -80,6 +86,7 @@ function start(api: EmberCodeApi): void {
   byId("palette-button").title = paletteHint(chord);
   byId("sidebar-resize").setAttribute("aria-label", SIDEBAR_RESIZE);
   let shownId: string | null = null;
+  let toldShown: string | null = null;
   app.add({
     render(s: CodeState) {
       const kind = s.view.kind;
@@ -99,6 +106,9 @@ function start(api: EmberCodeApi): void {
         // A session opened by the person: its name takes focus, so a screen reader hears where it is.
         if (document.activeElement?.closest("#sidebar, #palette") || document.activeElement === document.body) title.focus({ preventScroll: true });
       }
+      // Main hears which session is shown, focused or not: the companion's "this session".
+      const showing = s.view.kind === "session" ? s.view.id : null;
+      if (showing !== toldShown) { toldShown = showing; try { api.shown?.(showing); } catch { /* main unreachable: told at the next change */ } }
       if (s.view.kind !== "session") { shownId = null; app.unmarkRead(); }
       // Shown with the focus: nothing in it is unread (main counts none while this window shows it).
       else if (document.hasFocus() && s.sessions.byId[s.view.id]) app.markRead(s.view.id);

@@ -158,6 +158,11 @@ export interface CodeDefaults {
   model?: string;
   reasoningEffort?: (typeof CODE_EFFORTS)[number];
   isolation?: CodeIsolation;
+  /**
+   * The permission mode that asks least the companion may set a session to, on the person's explicit request
+   * (docs/CODING-APP.md §5). Absent: the default permission mode above (manual without one). The companion can't change it.
+   */
+  maxCompanionMode?: CodePermissionMode;
 }
 
 /**
@@ -410,8 +415,13 @@ export const CODE_IPC = {
   listFolder: "code:list-folder",
   /** (sessionId, relPath) => CodeDone<CodeFileRead>: a file of the session's working folder, within CODE_LIMITS.fileBytes. */
   readFile: "code:read-file",
-  /** main → window: sessionId, the session to show (the companion's show_coding_session, or Ember's own "Open it"). */
+  /**
+   * main → window: sessionId, the session to show (the companion's show_coding_session, or Ember's own "Open it"), or
+   * a CodeShowPlace: a session, and a panel tab or a Customise section to open with it.
+   */
   show: "code:show",
+  /** (sessionId | null) => void: the session the window shows now, focused or not (the companion's "this session"). */
+  shown: "code:shown",
   /** () => { on: boolean }: whether the companion is on (Customise › Companion shows it; Home owns the switch). */
   companionState: "code:companion-state",
   /** () => void: opens Ember's settings at the companion's switch. */
@@ -433,6 +443,28 @@ export const CODE_IPC = {
   /** (sessionId) => CodeDone: the transcript as Markdown, in a file main's save dialog chose. */
   exportSession: "code:export-session",
 } as const;
+
+/** The panel tabs main may ask the window to open (`code:show`), by the names the companion uses. */
+export const CODE_SHOW_TABS = ["changes", "plan", "files", "terminal", "tasks"] as const;
+/** Where main asks the window to go: a session, and a panel tab or a Customise section (by its label) with it. */
+export interface CodeShowPlace {
+  sessionId?: string;
+  tab?: (typeof CODE_SHOW_TABS)[number];
+  /** A Customise section's label ("MCP servers", "Permissions"): letters and spaces, at most 40. */
+  customise?: string;
+}
+
+/** A show message as main sends it, checked: a session id, or a place with at least one part. Null: not one. */
+export function showPlaceOf(v: unknown): CodeShowPlace | null {
+  if (typeof v === "string") return v && v.length <= 200 ? { sessionId: v } : null;
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const place: CodeShowPlace = {};
+  if (typeof o.sessionId === "string" && o.sessionId && o.sessionId.length <= 200) place.sessionId = o.sessionId;
+  if (typeof o.tab === "string" && (CODE_SHOW_TABS as readonly string[]).includes(o.tab)) place.tab = o.tab as CodeShowPlace["tab"];
+  if (typeof o.customise === "string" && /^[A-Za-z][A-Za-z ]{0,39}$/.test(o.customise)) place.customise = o.customise;
+  return Object.keys(place).length ? place : null;
+}
 
 /** The API the coding window's preload exposes as `window.emberCode`. */
 export interface EmberCodeApi {
@@ -467,7 +499,9 @@ export interface EmberCodeApi {
   /** A file of the session's working folder, by its path relative to that folder: main reads it, bounded. */
   readFile(sessionId: string, relPath: string): Promise<CodeDone<CodeFileRead>>;
   /** Main asks the window to show a session (a session id); optional, so a stand-in without it still loads. */
-  onShow?(listener: (sessionId: string) => void): () => void;
+  onShow?(listener: (sessionId: string, place?: CodeShowPlace) => void): () => void;
+  /** Tells main which session the window shows now (null: none), focused or not; optional, as onShow. */
+  shown?(sessionId: string | null): void;
   /** Whether the companion is on; optional, as onShow. */
   companionState?(): Promise<{ on: boolean }>;
   /** Opens Ember's settings at the companion's switch (the one place it changes). */

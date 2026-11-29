@@ -96,7 +96,7 @@ import { CodingDraftStore } from "./agent/coding-draft-store";
 import { ImportedCodingDraftContexts } from "./agent/coding-draft-context";
 import { memoryRefusal } from "./memory/guard";
 import { correctMemoryRequest } from "./memory/correction";
-import { expandedBubble, expandedSuggest, keysLanding, questionAloud, readKeyWords, readTimeOf } from "./agent/presenter";
+import { expandedBubble, expandedSuggest, keysLanding, plainText, questionAloud, readKeyWords, readTimeOf } from "./agent/presenter";
 import { electronClipboard } from "./agent/clipboard";
 import { locateRuntime } from "./agent/runtime";
 import { GrantKeeper, TokenStore, connectFirstAccepted, resolveToken, startDeviceFlow, pollDeviceGrant, type ResolvedToken, type SaveResult } from "./agent/auth";
@@ -165,7 +165,7 @@ import { PROVIDER_KEY_FILE, ProviderKeyStore, activeProvider, userProviderInForc
 import { CHAT_IPC, PROVIDER_IPC } from "../shared/ipc";
 import { APPROVALS_IPC, modeCardVersion, modeRank } from "../shared/approvals";
 import { recentLimit, voiceHoldsLive, type VoiceStatus } from "../shared/ipc";
-import { CODE_IPC } from "../shared/code";
+import { CODE_IPC, type CodeShowPlace } from "../shared/code";
 import { endpointHost } from "../shared/provider";
 import { demoExtensionsApi, demoVariant } from "./extensions-demo";
 import type { ExtensionsApi } from "../shared/extensions";
@@ -1607,9 +1607,10 @@ function start(): void {
    * A coding session's request opened (CodeHub's `request` emit): with the companion on, Ember says so in the bubble
    * and, where replies are spoken, aloud, in its own words from the request's kind and the project's name
    * (code/companion.ts announcementLine: never a command, a path or a file's words), with "Open it" showing the session.
-   * It is no question of Ember's: nothing here answers the request, and a spoken yes can't, since spoken answers go only
-   * to a question the Confirmer put up (voice-answer.ts) and the session's request is answered only in the coding
-   * window, by click or key. Never over a question of Ember's own.
+   * It is no question of Ember's: nothing here answers the request, and a bare spoken yes can't, since spoken answers go
+   * only to a question the Confirmer put up (voice-answer.ts). The session's request is answered in the coding window, or
+   * by the companion only when the person's own words that turn ask it to (code/hub.ts, approve-once at most). Never
+   * over a question of Ember's own.
    */
   const announceCodingRequest = (payload: unknown) => {
     if (!payload || typeof payload !== "object" || "resolved" in payload) return;
@@ -1623,11 +1624,23 @@ function start(): void {
     if (maySpeak()) voice?.speak(line);
     log.info("code.request_announced", { kind: r.kind });
   };
-  /** The coding window brought forward on session `id` (the companion's show_coding_session, an announcement's Open). */
-  const showCodeSession = (id: string): boolean => {
+  /**
+   * A dangerous act the companion did in the coding app on the person's explicit request (code/hub.ts `companionDid`):
+   * said in the bubble and, where replies are spoken, aloud, in Ember's own words from the act. Never over a question.
+   */
+  const announceCompanionAct = (line: string) => {
+    if (!companionParts(settings.get()).codingAnnouncements || !consented() || confirmer?.waiting) return;
+    const bubble = { ...IDLE_BUBBLE, visible: true, mood: "attention" as const, title: "Done in the coding window", thought: line, actions: [] };
+    setState({ emotion: "neutral", talking: false, bubble });
+    hideIfStill(bubble, 15_000);
+    if (maySpeak()) voice?.speak(plainText(line));
+    log.info("code.companion_announced");
+  };
+  /** The coding window brought forward on session `id` (the companion's show_coding_session, an announcement's Open), or a place in it. */
+  const showCodeSession = (id: string, place?: Omit<CodeShowPlace, "sessionId">): boolean => {
     const win = settings.get().code.enabled ? openCodeWindow(platform.os, { register: registerCode }) : null;
     if (!win) return false;
-    const tell = () => { if (!win.isDestroyed()) win.webContents.send(CODE_IPC.show, id); };
+    const tell = () => { if (!win.isDestroyed()) win.webContents.send(CODE_IPC.show, place && (place.tab || place.customise) ? { ...(id ? { sessionId: id } : {}), ...place } : id); };
     if (win.webContents.isLoading()) win.webContents.once("did-finish-load", tell); else tell();
     return true;
   };
@@ -3985,6 +3998,7 @@ function start(): void {
       protectedPaths: () => emberPathsOf({ os: platform.os, userData, resourcesPath: process.resourcesPath, packaged: app.isPackaged, env: process.env, emberPaths: codingStorage.protectedPaths }),
       place: () => ({ os: platform.os, home: app.getPath("home") }),
       audit: () => audit, emit: (channel, payload, to) => { codeWindows.send(channel, payload, to); if (channel === CODE_IPC.request) announceCodingRequest(payload); }, log: log.child("code"), redact: vaultRedactor,
+      announce: announceCompanionAct,
       pickFolder: async () => {
         const owner = codeOwner();
         const picked = owner ? await dialog.showOpenDialog(owner, { properties: ["openDirectory"] }) : await dialog.showOpenDialog({ properties: ["openDirectory"] });
@@ -4371,7 +4385,9 @@ function start(): void {
       // The companion's conversation only while it is on (companion.ts); its tools over the coding sessions only while
       // coding sessions are on too, each a dispatch as "companion" (agent/coding-tools.ts).
       companion: () => companionParts(settings.get()).conversation,
-      codeSessions: () => (companionParts(settings.get()).codingTools && codeRef ? own => companionCode(codeRef!, own, showCodeSession) : null),
+      // The words each tool acts on carry where they came from, and whether Voice Match is on (code/companion.ts).
+      codeSessions: () => (companionParts(settings.get()).codingTools && codeRef ? (own, heard) => companionCode(codeRef!, { own, heard: () => ({ ...heard(), voiceMatch: settings.get().voice.match }) }, showCodeSession) : null),
+      codingNow: () => (companionParts(settings.get()).codingTools && codeRef ? codeRef.companionSnapshot() : ""),
       scopedCoding: codingBackend.host({
         available: projectId => consented() && screenLock?.locked === false && policy.features.actions !== false &&
           scopedCodingAvailability(projectId).available,

@@ -407,6 +407,6 @@ export const COMPANION_OPEN = "Open in settings…";
 export function companionState(on: boolean | null): string {
   if (on === null) return "The companion's setting isn't available here yet.";
   return on
-    ? "On. The character beside your cursor can start, read, message and stop these sessions when you ask it, and tells you when one needs you. Only you answer a session's requests, here."
+    ? "On. The character beside your cursor can do what you do here when you ask it, and tells you when a session needs you. It answers a session's request only when you ask it to, and allows it once at most."
     : "Off. Turn it on in settings to talk to Ember beside your cursor, by voice or by typing, about your apps and these sessions.";
 }
