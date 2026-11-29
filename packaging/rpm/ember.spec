@@ -13,8 +13,7 @@ Name:           ember
 Version:        %{ember_version}
 # 1 unless rpm.sh is given another (EMBER_RPM_RELEASE: CI builds Release 2 to test an upgrade).
 Release:        %{?ember_release}%{!?ember_release:1}%{?dist}
-Summary:        A cursor companion that works visibly in your apps, powered by GitHub Copilot
-# Windows also carries the optional TypeScript offline WSL tool archive (Apache-2.0), with its exact licence.
+Summary:        A coding agent with an optional companion, powered by GitHub Copilot
 # Ember and Electron are MIT; bundled are Chromium (BSD-3-Clause and others, with FFmpeg under
 # LGPL-2.1-or-later: LICENSES.chromium.html), sharp, detect-libc and sherpa-onnx (Apache-2.0; its
 # WebAssembly also holds ONNX Runtime and piper-phonemize (MIT), Protocol Buffers and RE2 (BSD-3-Clause),
@@ -63,10 +62,13 @@ Obsoletes:      ember-voice-models < %{version}-%{release}
 %endif
 
 %description
-Ember lives beside your mouse cursor on GNOME. Ask it something (Ctrl+Alt+Space
-or "Hey Ember") and it answers, shows you where things are, or does the job in
-your real applications while you keep working, asking before anything that
-matters. Run "ember doctor" to check this computer.
+Ember is a coding agent with an optional companion, on the GitHub Copilot SDK.
+Its coding window runs Copilot sessions in your project folders: they read and
+change code and run commands, asking first as their permission mode says. Turn
+on the companion and it lives beside your mouse cursor on GNOME: ask it
+something (Ctrl+Alt+Space or "Hey Ember") and it answers, shows you where
+things are, or does the job in your real applications while you keep working.
+Run "ember doctor" to check this computer.
 
 %prep
 %setup -q -c -n ember-%{version}

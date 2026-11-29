@@ -1,6 +1,8 @@
 # Ember — visual design
 
-Ember is a small, expressive companion that rides beside the cursor. The idea comes
+Ember is a coding agent with an optional companion: its coding window (app/renderer/code/, docs/CODING-APP.md §4)
+is the app, in the design system below, and the companion, when it is on, is a small, expressive character that
+rides beside the cursor. The idea comes
 from the living fire spirit (the product is named after Ember from Pixar's *Elemental*),
 but every character is an **original design** with no film assets or likeness.
 

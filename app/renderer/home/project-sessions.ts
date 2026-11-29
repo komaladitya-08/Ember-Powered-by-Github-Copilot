@@ -1,11 +1,10 @@
 /** The conductor's project board. Names and model results are always plain text. */
 import type { ProjectSession, ProjectSessionsState } from "../../shared/project-sessions";
 import { STATUS_WORDS } from "../../shared/activity";
-import { ipcErrorText, sessionReviewWords } from "./copy";
+import { ipcErrorText } from "./copy";
 import { projectRecoveryDraft } from "../../shared/project-recovery";
-import type { ProjectSessionReviews } from "./session-reviews";
 
-export function mountProjectSessions(codingReviews?: ProjectSessionReviews): void {
+export function mountProjectSessions(): void {
   const root = document.querySelector<HTMLElement>("#project-sessions")!;
   const find = <T extends HTMLElement>(id: string) => root.querySelector<T>(`#project-sessions-${id}`)!;
   const create = find<HTMLFormElement>("create");
@@ -102,12 +101,7 @@ export function mountProjectSessions(codingReviews?: ProjectSessionReviews): voi
     }
     updateReview();
     // Keep focused session controls in place unless their actual state changes.
-    const sessionReviews = project?.sessions.map(session => codingReviews?.forSession(project.id, session) ?? null) ?? [];
-    for (const control of list.querySelectorAll<HTMLButtonElement>("[data-session-review]")) {
-      const index = project?.sessions.findIndex(session => session.id === control.dataset.sessionReview) ?? -1;
-      control.disabled = !connected || pending || !sessionReviews[index] || sessionReviews[index]!.disabled;
-    }
-    const signature = JSON.stringify([project?.id, project?.sessions, project?.sequences, pending, sessionReviews.map(action => action?.key)]);
+    const signature = JSON.stringify([project?.id, project?.sessions, project?.sequences, pending]);
     if (signature === drawn) return;
     drawn = signature;
     const focused = list.contains(document.activeElement) && document.activeElement instanceof HTMLElement
@@ -179,9 +173,8 @@ export function mountProjectSessions(codingReviews?: ProjectSessionReviews): voi
     const previous = new Map([...list.querySelectorAll<HTMLLIElement>(":scope > li")].map(item => [sessionRowKeys.get(item), item]));
     const retained = new Set<HTMLLIElement>();
     for (const [index, session] of project.sessions.entries()) {
-      const codingReview = sessionReviews[index];
-      // Retain a pressed or focused control while only its display metadata changes. The private key never enters markup.
-      const key = JSON.stringify([project.id, session.id, session.taskId, session.kind, ongoing(session), codingReview?.key]);
+      // Retain a pressed or focused control while only its display metadata changes.
+      const key = JSON.stringify([project.id, session.id, session.taskId, session.kind, ongoing(session)]);
       let item = previous.get(key);
       if (!item) {
         item = document.createElement("li");
@@ -193,24 +186,6 @@ export function mountProjectSessions(codingReviews?: ProjectSessionReviews): voi
         const controls = document.createElement("div");
         controls.className = "agent-actions";
         controls.append(button("Task activity", () => document.getElementById("p-tasks")?.click()));
-        if (codingReview) {
-          const openReview = button("", () => {
-            if (openReview.disabled) return;
-            const currentProject = active(), currentSession = currentProject?.sessions.find(current => current.id === session.id && current.taskId === session.taskId);
-            const currentReview = currentProject && currentSession ? codingReviews?.forSession(currentProject.id, currentSession) : null;
-            if (currentReview?.key !== codingReview.key || currentReview.disabled) return;
-            const resolveOrigin = () => {
-              const selected = active(), live = selected?.sessions.find(current => current.id === session.id && current.taskId === session.taskId);
-              const action = selected?.id === project.id && live ? codingReviews?.forSession(selected.id, live) : null;
-              return action?.key === codingReview.key
-                ? [...list.querySelectorAll<HTMLButtonElement>("[data-session-review]")].find(button => button.dataset.sessionReview === session.id) ?? null : null;
-            };
-            currentReview.open(openReview, resolveOrigin);
-          });
-          openReview.dataset.sessionControl = `review:${session.id}`;
-          openReview.dataset.sessionReview = session.id;
-          controls.append(openReview);
-        }
         if (ongoing(session)) {
           const stop = button("Stop session", () => {
             const owner = accountEpoch;
@@ -240,13 +215,6 @@ export function mountProjectSessions(codingReviews?: ProjectSessionReviews): voi
         if (!summary) { summary = document.createElement("p"); summary.dataset.sessionSummary = ""; item.insertBefore(summary, item.querySelector(".agent-actions")); }
         summary.textContent = session.summary;
       } else summary?.remove();
-      const openReview = item.querySelector<HTMLButtonElement>("[data-session-review]");
-      if (openReview && codingReview) {
-        const words = sessionReviewWords(session.title);
-        openReview.textContent = words.button;
-        openReview.setAttribute("aria-label", words.label);
-        openReview.disabled = !connected || pending || codingReview.disabled;
-      }
       item.querySelector("[data-session-stop]")?.setAttribute("aria-label", `Stop session: ${session.title}`);
       retained.add(item);
       if (list.children[index] !== item) list.insertBefore(item, list.children[index] ?? null);
@@ -383,7 +351,6 @@ export function mountProjectSessions(codingReviews?: ProjectSessionReviews): voi
     render();
     void refresh();
   });
-  codingReviews?.onChange(render);
   render();
   void refresh();
 }

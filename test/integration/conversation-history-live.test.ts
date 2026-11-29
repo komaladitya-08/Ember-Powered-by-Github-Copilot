@@ -128,15 +128,17 @@ it.skipIf(process.env.EMBER_CONVERSATION_LIVE !== "1")("keeps an unsent draft ac
       // The same privacy event sign-out/account/policy erasure sends: it must reach a hidden renderer too.
       win.webContents.send("agent:conversation-forgotten");
     }, id);
-    await expect.poll(() => home.locator("#conversation-message").inputValue(), { timeout: 10_000 }).toBe("");
+    // Read once the window is shown again: a hidden page draws no animation frames, so waiting on it from outside hung
+    // now and then. The event went to the hidden renderer; showing the window clears nothing by itself.
     await app.evaluate(({ BrowserWindow }, id) => BrowserWindow.fromId(id)!.show(), id);
-    expect(await home.locator("#conversation-message").inputValue()).toBe("");
+    await expect.poll(() => home.locator("#conversation-message").inputValue(), { timeout: 10_000 }).toBe("");
     await home.locator("#conversation-message").fill("Draft before policy lockdown");
     await app.evaluate(({ BrowserWindow }, id) => {
       const win = BrowserWindow.fromId(id)!;
       win.close();
       win.webContents.send("ember:admin-changed", { source: "/etc/ember/policy.json", error: "Policy changed", held: true, managed: [], features: {}, provider: null, confirmEveryAction: true, allowGrants: false, retentionDays: null, neverLook: [] });
     }, id);
+    await app.evaluate(({ BrowserWindow }, id) => BrowserWindow.fromId(id)!.show(), id);
     await expect.poll(() => home.locator("#conversation-message").inputValue(), { timeout: 10_000 }).toBe("");
     const exited = new Promise<void>(done => app!.process().once("exit", () => done()));
     await app.evaluate(({ app: electronApp }) => electronApp.quit()).catch(() => { /* quitting closes the connection */ });

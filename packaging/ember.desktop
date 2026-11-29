@@ -1,17 +1,21 @@
 [Desktop Entry]
 Type=Application
 Name=Ember
-GenericName=Cursor companion
-Comment=Your cursor companion, powered by GitHub Copilot
+GenericName=Coding agent
+Comment=A coding agent with an optional companion, powered by GitHub Copilot
 Exec=ember
 Icon=ember
 Terminal=false
 Categories=Utility;Accessibility;
-Keywords=assistant;copilot;agent;helper;
+Keywords=coding;copilot;agent;assistant;companion;
 StartupNotify=false
 StartupWMClass=ember
-Actions=Ask;
+Actions=Ask;Settings;
 
 [Desktop Action Ask]
 Name=Ask Ember
 Exec=ember --ask
+
+[Desktop Action Settings]
+Name=Settings…
+Exec=ember --show-settings

@@ -9,7 +9,7 @@
 import { Rig, FACTORIES, frameSeconds, restingGap, type Character } from "@ember/characters";
 import type { TargetSummary } from "../../shared/targets";
 import type { ActivityEntry, EmberHomeApi, MemoryForgotten, MemoryView, Presence, RetryResult, RoutineRow, Status, StatusPlatform, UpdateStatus, VoiceStatus } from "../../shared/ipc";
-import { MEMORY_UNDO_MS } from "../../shared/ipc";
+import { MEMORY_UNDO_MS, voiceHoldsLive } from "../../shared/ipc";
 import { CONVERSATION_REQUEST_LIMIT, conversationTurnChangeOf, type ConversationTurn, type ConversationTurnEnd, type HistoryProblemKind } from "../../shared/conversation";
 import { GLASS_CHOICES, GLASS_HINT, GLASS_LABEL, HEAR_WAITING, LISTEN_ONCE_READY, SPEAK_NO_VOICE, SPEAK_RATES, clearHearingLine, hearEmberLine, nearestRate, closedUnexpectedlyText, heardThrough, showLogLabel, modelsDownloadLabel, modelsSize, setupBadge, setupView } from "./copy";
 import { mountListenOnce } from "../shared/listen-once";
@@ -34,7 +34,7 @@ import { useAppNames } from "../../shared/apps";
 import { speakChoice, speakSettings, type SpeakChoice } from "../../shared/speech";
 import type { Settings, SettingsPatch } from "../../main/settings";
 import {
-  dayLabel, entryWords, fixButtonName, fixFailedText, friendlyApp, homePatches, ipcErrorText, memoryDeleteFailedText, MANAGED_ROW, micOffText, missingDefaults, neverLookLabel, progressStep,
+  dayLabel, entryWords, fixButtonName, fixFailedText, forgottenNote, friendlyApp, homePatches, ipcErrorText, memoryDeleteFailedText, MANAGED_ROW, micOffText, missingDefaults, neverLookLabel, progressStep,
   conversationContextLine, rereadsStatusOnFocus, modelLabel, presenceLine, retryMessage, saveFailedText, signInLabel, STARTED_TEXT, tagline, usageLine, voiceFix, voiceFixFailed,
   type HomePatch, type Segment,
 } from "./copy";
@@ -48,7 +48,6 @@ import { ACTIVITY_EARLIER, ACTIVITY_LINES, activityLines, activityNote, activity
 import { ACTIVITY_ENTRIES, ACTIVITY_MAX_ENTRIES } from "../../shared/ipc";
 import { mountProject } from "./project";
 import { mountProjectSessions } from "./project-sessions";
-import { mountProjectCoding } from "./project-coding";
 import { homeConnectionView, ownProviderOffer, taskModelChoices } from "./first-run-copy";
 import { checkState, fixCommand, recheckMessage } from "./welcome-copy";
 import { holdsBack } from "../../shared/setup-attention";
@@ -61,7 +60,7 @@ import { connectLabel, memoryWhatsOn, runtimeState, setupLinkText, statusWord, t
 import { SEARCH_ALIASES, searchMatches, searchMessage, shownText } from "./search-copy";
 import { conversationAdded, conversationChange, conversationShown, earlierLabel, givenBackAbove, givenBackFollow, givenBackKept, givenBackOver, stillUnsent, type GivenBack } from "./conversation-view";
 import { NO_STREAM, STOPPED_NOTE, streamEntries, streamEvent, type StreamEvent } from "./conversation-stream";
-import { problemInHome, PROBLEM_SETTINGS, composerCount, composerDraftBack, composerGivenBack, composerLineBase, composerLineYields, COMPOSER_HELD, COMPOSER_OVER, COMPOSER_SAYS, COMPOSER_THINKING, LISTEN_CONSENT_NOT_SAVED, conversationNewQuestion, CONVERSATION_NOTHING_TO_STOP, CONVERSATION_STOPPED, composerStillWaiting, CONVERSATION_EDIT, CONVERSATION_RESTORED_END, conversationWhen, CONVERSATION_KEEP_HINT, CONVERSATION_KEEP_LABEL, conversationKeepProblem, conversationRetention, CONVERSATION_SCOPE, CONVERSATION_TRUNCATED, conversationMatchesText, conversationSearchCount } from "./copy";
+import { problemInHome, PROBLEM_SETTINGS, composerCount, composerDraftBack, composerGivenBack, composerLineBase, composerLineYields, COMPOSER_HELD, COMPOSER_OVER, COMPOSER_SAYS, COMPOSER_THINKING, LISTEN_CONSENT_NOT_SAVED, conversationNewQuestion, CONVERSATION_NOTHING_TO_STOP, CONVERSATION_STOPPED, composerStillWaiting, CONVERSATION_EDIT, CONVERSATION_RESTORED_END, conversationWhen, CONVERSATION_KEEP_HINT, CONVERSATION_KEEP_LABEL, conversationKeepProblem, conversationRetention, CONVERSATION_SCOPE, CONVERSATION_TRUNCATED, conversationMatchesText, conversationSearchCount, COMPANION_HINT, CODE_HINT, partsNote } from "./copy";
 import { composerEditAgain, composerEditCancelled, composerLineConnected, composerLineDisconnected, composerLineFits, STATUS_FAILED } from "./copy";
 import { markHeard, personalMatch, personalSettings, startPersonal } from "./personal";
 import { KeyedRows } from "./keyed-rows";
@@ -190,6 +189,10 @@ function applySettings(s: Settings): void {
   providerSettings(s);
   ($("login") as HTMLInputElement).checked = s.startAtLogin;
   ($("keep-conversation") as HTMLInputElement).checked = s.keepConversation;
+  ($("companion-on") as HTMLInputElement).checked = s.companion.enabled;
+  ($("code-on") as HTMLInputElement).checked = s.code.enabled;
+  const parts = partsNote(s.companion.enabled, s.code.enabled);
+  if ($("parts-note").textContent !== parts) $("parts-note").textContent = parts;
   $("conversation-retention").textContent = conversationRetention(s.keepConversation);
   ($("reduce-motion") as HTMLInputElement).checked = s.reduceMotion;
   ($("more-time") as HTMLInputElement).checked = s.moreTime;
@@ -915,7 +918,7 @@ function renderTaskReasoning(): void {
 }
 
 const projectReady = mountProject();
-mountProjectSessions(mountProjectCoding());
+mountProjectSessions();
 function renderAgent(a: AgentStatus | null): void {
   if (!a) return;
   // Connected again after a send was refused for want of a connection: its reason no longer holds (reliability-c7-2).
@@ -1340,6 +1343,10 @@ $("keep-conversation-hint").textContent = CONVERSATION_KEEP_HINT;
   window.ember.onHistoryProblem(showProblem);
 }
 $("keep-conversation").addEventListener("change", e => { void save({ keepConversation: (e.target as HTMLInputElement).checked }); });
+$("companion-hint").textContent = COMPANION_HINT;
+$("code-hint").textContent = CODE_HINT;
+$("companion-on").addEventListener("change", e => { void save({ companion: { enabled: (e.target as HTMLInputElement).checked } }); });
+$("code-on").addEventListener("change", e => { void save({ code: { enabled: (e.target as HTMLInputElement).checked } }); });
 function conversationRow(e: Entry): HTMLLIElement {
   const li = document.createElement("li");
   li.className = e.who;
@@ -2062,8 +2069,11 @@ async function deleteMemory(button: HTMLButtonElement, remove: () => Promise<unk
   if (button.getAttribute("aria-disabled") === "true") return;
   button.setAttribute("aria-disabled", "true");
   $("memory-error").textContent = "";
-  try { await remove(); }
-  catch (err) { $("memory-error").textContent = memoryDeleteFailedText(err); }
+  try {
+    // Forget everything's own note (coding branches kept for their work), main's sentence as it is.
+    const note = forgottenNote(await remove());
+    if (note) $("memory-error").textContent = note;
+  } catch (err) { $("memory-error").textContent = memoryDeleteFailedText(err); }
   finally { button.removeAttribute("aria-disabled"); }
 }
 // Forget everything's question opens: an earlier Forget's failure is no longer what is being asked about (memory-r7-4).
@@ -2811,7 +2821,7 @@ const VOICE_LINE_SETTLE_MS = 1000;
  * then: anything else read aloud was taken for one of the owner's phrases, voice-listening-r4-1). Status lines besides
  * the voice line's are held then (held-live.ts).
  */
-const micHeld = (v: VoiceStatus): boolean => v.state === "active" || v.state === "starting" || v.listenOnce?.phase === "starting" || v.listenOnce?.phase === "listening" || !!v.match?.enrolling;
+const micHeld = (v: VoiceStatus): boolean => voiceHoldsLive(v);
 let voiceLineSoon: ReturnType<typeof setTimeout> | undefined;
 /** The microphone's fix beside a voice error (Windows' privacy switch, macOS's permission), when the setup check has it. */
 function renderVoiceFix(): void {

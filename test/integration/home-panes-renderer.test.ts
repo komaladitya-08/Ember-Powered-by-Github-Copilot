@@ -16,8 +16,6 @@ import { FEATURE_CONSENT_VERSION } from "../../app/shared/consent";
 import { AGREE_ARM_MS } from "../../app/shared/provider";
 import { unbrokenRuns } from "../../app/renderer/home/computers-copy";
 import type { TaskEntry, ActivityItem } from "../../app/shared/activity";
-import type { CodingResultReview } from "../../app/shared/project-coding";
-import type { ProjectSessionsState } from "../../app/shared/project-sessions";
 import type { ActivityEntry, StatusPlatform, UpdateStatus } from "../../app/shared/ipc";
 import { FALLBACK_SHORTCUTS, heldShortcuts, SHORTCUTS, shownShortcuts } from "../../app/shared/shortcuts";
 
@@ -41,7 +39,6 @@ declare global {
 const gate = process.env.EMBER_UIUX_TEST !== "1";
 
 interface Seed { /** How the approval modes stand, as main sends it with the status (absent: main sent none). */ approvals?: ApprovalsState; settings?: Record<string, unknown>; admin?: Record<string, unknown>; activity?: ActivityEntry[] | "fail"; viewport?: { width: number; height: number }; checks?: { id: string; status: string; label: string; detail: string; fix?: string }[]; platform?: StatusPlatform; updates?: UpdateStatus; provider?: boolean; /** The targets runtime, answering after this many ms as in the app (Computers and Commands show then). */ targets?: number; /** Holds actual native resize deliveries until an already-positioned layout is scrolled. */ holdJumpResize?: boolean }
-interface Seed { sessionReview?: { state: ProjectSessionsState; review: CodingResultReview; create?: boolean; navigationFolder?: string; navigationFolderSelected?: boolean } }
 
 /** Interactive chosen, its card agreed to as it reads now: the user's own setting. */
 const INTERACTIVE: ApprovalsSetting = { mode: "interactive", consent: { interactive: { version: FEATURE_CONSENT_VERSION.autonomy, at: "2026-11-04T12:00:00Z" }, assisted: { version: 0, at: null }, autopilot: { version: 0, at: null } } };
@@ -76,7 +73,7 @@ async function open(pane: string, seed: Seed = {}): Promise<Page & { errors: str
   const page = await browser.newPage({ viewport: seed.viewport ?? { width: 1000, height: 900 } }) as Page & { errors: string[] };
   page.errors = [];
   page.on("pageerror", e => page.errors.push(e.message));
-  await page.addInitScript(({ settings, admin, activity, checks, platform, updates, provider, targets, approvals, holdJumpResize, sessionReview }) => {
+  await page.addInitScript(({ settings, admin, activity, checks, platform, updates, provider, targets, approvals, holdJumpResize }) => {
     const subs: Record<string, ((v: unknown) => void)[]> = {};
     // Main's list as last pushed: what a read after a task control gets.
     let tasks: unknown = [];
@@ -108,36 +105,10 @@ async function open(pane: string, seed: Seed = {}): Promise<Page & { errors: str
       if (name === "list") return () => new Promise(resolve => setTimeout(() => resolve([{ id: "local", kind: "local", label: "This computer", state: "ready" }]), targets));
       return () => new Promise(() => undefined);
     } });
-    let navigationFolderChosen = sessionReview?.navigationFolderSelected ?? false;
-    const navigationWorkspace = (projectId: string) => ({ projectId, folder: navigationFolderChosen ? { path: sessionReview!.navigationFolder!, label: "Public navigation fixture", valid: true } : null,
-      available: true, canChoose: true, canContinue: true, message: "Only bundled Node is supplied. Shells, npm, dependency installation, network access and child processes are unavailable.",
-      execution: { selected: "local", canSelect: true, message: "Windows", choices: [{ id: "local", label: "Windows", selectable: true, ready: true, message: "Use the fixed Windows coding environment." }] } });
     const status = () => ({ appVersion: "0.1.1", settings, environment: { checks: h.checks, versions: { node: "24", electron: "44", chrome: "152" } }, logFile: "/test/ember.log", settingsNotice: null, admin, ...(platform ? { platform } : {}), ...(approvals ? { approvals } : {}) });
     window.ember = new Proxy({}, { get: (_t, name: string) => {
       if (name.startsWith("on")) return (fn: (v: unknown) => void) => { (subs[name] ??= []).push(fn); return () => undefined; };
       if (name === "getStatus") return async () => status();
-      if (sessionReview) {
-        if (name === "agentStatus") return async () => ({ phase: "ready", detail: "Connected.", models: [], conductorModel: null, workerModel: null, usage: { calls: 0, inputTokens: 0, outputTokens: 0 } });
-        if (name === "projectSessionsState") return async () => sessionReview.state;
-        if (sessionReview.create && name === "projectSessionsAction") return async (action: { action: string; name?: string; goal?: string }) => {
-          if (action.action !== "create") throw new Error("The fixed project navigation fixture accepts only Create.");
-          const project = { id: "navigation-project", name: action.name ?? "Navigation project", goal: action.goal ?? "", createdAt: 1, sessions: [] };
-          sessionReview.state.projects.push(project); sessionReview.state.selectedProjectId = project.id;
-          h.emit("onProjectSessionsChanged", structuredClone(sessionReview.state)); return structuredClone(sessionReview.state);
-        };
-        if (sessionReview.create && name === "projectCodingWorkspaceChoose") return async (projectId: string) => {
-          h.calls.push("choose-project-folder:" + projectId);
-          if (sessionReview.navigationFolder) { navigationFolderChosen = true; return navigationWorkspace(projectId); }
-          return { projectId, folder: null, available: false, canChoose: true, message: "Fixed public project navigation fixture." };
-        };
-        if (sessionReview.navigationFolder && name === "projectCodingWorkspaceState") return async (projectId: string) => navigationWorkspace(projectId);
-        if (sessionReview.navigationFolder && name === "conversationSend") return async (text: string) => { h.calls.push("send-project-request:" + text); return "sent"; };
-        if (sessionReview.navigationFolder && name === "codingResultExport") return async (id: string) => { h.calls.push("export-project-review:" + id); return { message: "Exported the coding review." }; };
-        if (sessionReview.navigationFolder && name === "codingResultContinue") return async (id: string, projectId: string, request: string) => { h.calls.push("continue-project-review:" + id + ":" + projectId + ":" + request); return { ok: true, message: "Fixed new request received." }; };
-        if (name === "projectCodingWorkspaceState") return async (projectId: string) => ({ projectId, folder: null, available: false, canChoose: true, message: "Retained coding reviews are available." });
-        if (name === "codingResultsState") return async () => [sessionReview.review];
-        if (name === "codingResultReview") return async () => sessionReview.review;
-      }
       if (name === "recheckSetup") return async () => status().environment;
       if (name === "updates" && updates) return async () => updates;
       if (name === "updateSettings") return async (patch: Record<string, unknown>) => { h.calls.push(`save:${JSON.stringify(patch)}`); return {}; };
@@ -150,7 +121,7 @@ async function open(pane: string, seed: Seed = {}): Promise<Page & { errors: str
       if (name === "activity") return async (limit?: number) => { h.reads++; h.limits.push(limit ?? 500); if (h.activity === "fail") throw new Error("EACCES: permission denied"); return h.activity.slice(0, limit ?? 500); };
       return () => new Promise(() => undefined);
     } }) as never;
-  }, { settings, admin, activity: seed.activity ?? [], checks: seed.checks ?? [], platform: seed.platform ?? null, updates: seed.updates ?? null, provider: seed.provider ?? false, targets: seed.targets ?? null, approvals: seed.approvals ?? null, holdJumpResize: seed.holdJumpResize ?? false, sessionReview: seed.sessionReview ?? null });
+  }, { settings, admin, activity: seed.activity ?? [], checks: seed.checks ?? [], platform: seed.platform ?? null, updates: seed.updates ?? null, provider: seed.provider ?? false, targets: seed.targets ?? null, approvals: seed.approvals ?? null, holdJumpResize: seed.holdJumpResize ?? false });
   await page.goto(`http://127.0.0.1:${port}/app/renderer/home/index.html`);
   await page.waitForSelector(`a[href='#${pane}-h']`);
   await page.evaluate(() => document.body.classList.remove("loading", "first-run"));
@@ -180,48 +151,6 @@ async function redrawn(p: Page, push: () => Promise<unknown>): Promise<void> {
 const focusedName = (p: Page) => p.evaluate(() => {
   const a = document.activeElement as HTMLElement | null;
   return a ? a.getAttribute("aria-label") ?? a.textContent?.trim().slice(0, 80) ?? a.tagName : "";
-});
-
-describe.skipIf(gate)("the built named-session review action", () => {
-  it("keeps the session and review usable above and below 640 px across appearance and access settings", async () => {
-    const review: CodingResultReview = { id: "review-one", projectId: "project-one", taskId: "task-one", title: "API changes", sourcePath: "/work/original-app", status: "done", files: 1, conflicts: 0, patchComplete: true,
-      checks: { ran: 0, passed: 0, failed: 0 }, message: "Private copy ready for review.", changes: [{ path: "src/api.ts", kind: "modify", conflicts: [], patchUnsupported: [] }], textPatch: "--- a/src/api.ts\n+++ b/src/api.ts\n-old\n+new", limitations: [], previewMessage: "Text patch preview." };
-    const state: ProjectSessionsState = { selectedProjectId: "project-one", projects: [{ id: "project-one", name: "API project", goal: "Review the API changes", createdAt: 1,
-      sessions: [{ id: "session-one", taskId: "task-one", title: "Review the API", kind: "coding", status: "done", detail: "Private copy complete", summary: "One proposed change is ready to review.", startedAt: 1 }] }] };
-    for (const width of [600, 1000]) for (const scheme of ["light", "dark"] as const) {
-      const page = await open("project", { viewport: { width, height: 900 }, sessionReview: { state, review } });
-      const media = await page.context().newCDPSession(page);
-      const action = page.getByRole("button", { name: "Review changes: Review the API", exact: true });
-      await expect.poll(() => action.isEnabled()).toBe(true);
-      for (const mode of ["default", "larger", "contrast", "forced-colors", "calm"]) {
-        await media.send("Emulation.setEmulatedMedia", { features: [
-          { name: "prefers-color-scheme", value: scheme }, { name: "prefers-contrast", value: mode === "contrast" ? "more" : "no-preference" }, { name: "forced-colors", value: mode === "forced-colors" ? "active" : "none" },
-        ] });
-        await page.evaluate(mode => { document.documentElement.dataset.textSize = mode === "larger" ? "larger" : "default"; document.documentElement.classList.toggle("calm", mode === "calm"); }, mode);
-        await action.scrollIntoViewIfNeeded();
-        const geometry = await action.evaluate(button => {
-          const box = button.getBoundingClientRect(), board = document.getElementById("project-sessions")!.getBoundingClientRect();
-          return { inside: box.left >= board.left && box.right <= board.right && box.height > 0, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, font: getComputedStyle(button).fontSize };
-        });
-        expect(geometry.inside, `${width}/${scheme}/${mode}`).toBe(true);
-        expect(geometry.overflow, `${width}/${scheme}/${mode}`).toBeLessThanOrEqual(0);
-        if (mode === "larger") expect(parseFloat(geometry.font)).toBeGreaterThan(13);
-        const dir = process.env.EMBER_UI_EVIDENCE;
-        if (dir) { fs.mkdirSync(dir, { recursive: true }); await page.locator("#project-sessions").screenshot({ path: path.join(dir, `session-review-${width}-${scheme}-${mode}.png`) }); }
-        await action.click();
-        await expect.poll(() => page.locator("#project-coding-review").isVisible()).toBe(true);
-        const position = await page.locator("#project-coding-review-title").evaluate(title => { const box = title.getBoundingClientRect(); return { top: box.top, bottom: box.bottom, height: innerHeight }; });
-        expect(position.top, `${width}/${scheme}/${mode}: review starts in view`).toBeGreaterThanOrEqual(0);
-        expect(position.bottom, `${width}/${scheme}/${mode}: review ends in view`).toBeLessThanOrEqual(position.height);
-        expect(await focusedName(page)).toBe("API changes");
-        if (dir && mode === "default") await page.locator("#project-coding-review").screenshot({ path: path.join(dir, `session-review-panel-${width}-${scheme}.png`) });
-        await page.locator("#project-coding-close").click();
-        expect(await focusedName(page)).toBe("Review changes: Review the API");
-      }
-      expect(page.errors).toEqual([]);
-      await page.close();
-    }
-  }, 60_000);
 });
 
 const step = (i: number, words: string): ActivityItem => ({ id: `s${i}`, kind: "step", at: i * 500, endedAt: i * 500 + 200, state: "done", words, group: "click", app: "Text Editor" });
@@ -393,7 +322,11 @@ describe.skipIf(gate)("Home's Search settings, as the person reads the results (
 
   it("finds the conversation's history, deleting, starting at log-in and the shortcuts by everyday words (home-13)", async () => {
     const page = await open("home");
-    for (const q of ["history", "clear history", "chat"]) expect((await results(page, q))[0], q).toMatch(/^Home: /);
+    for (const q of ["history", "clear history"]) expect((await results(page, q))[0], q).toMatch(/^Home: /);
+    // "chat" finds the conversation; the retired Chats pane is no longer a result.
+    const chat = await results(page, "chat");
+    expect(chat.some(r => r.startsWith("Home: ")), "chat").toBe(true);
+    expect(chat.some(r => r.startsWith("Projects: Chat")), "chat").toBe(false);
     for (const q of ["start at login", "autostart"]) expect((await results(page, q))[0], q).toMatch(/^Your Ember: /);
     // "login" alone is also what the vault keeps (its own words, so it comes first); starting at log-in is still found (vault-3).
     const login = await results(page, "login");
@@ -406,19 +339,11 @@ describe.skipIf(gate)("Home's Search settings, as the person reads the results (
     await page.close();
   });
 
-  it("opens Conversation for history and keeps project or session history discoverable in Projects", async () => {
+  it("opens Conversation for history", async () => {
     const page = await open("home");
     expect((await results(page, "history"))[0]).toBe("Home: Conversation");
     await page.locator("#search").press("Enter");
     expect(await page.evaluate(() => document.activeElement?.id)).toBe("conversation-h");
-    for (const query of ["project history", "session history"]) {
-      const first = (await results(page, query))[0];
-      expect(first, query).toMatch(/^Projects: /);
-      expect(first, query).toContain("project or session history");
-    }
-    await page.locator("#search").press("Enter");
-    expect(await page.locator("#jump a[aria-current]").getAttribute("href")).toBe("#project-h");
-    expect(await page.evaluate(() => !!document.activeElement?.closest("#project-coding"))).toBe(true);
     expect(page.errors).toEqual([]);
     await page.close();
   });
@@ -1581,126 +1506,3 @@ describe.skipIf(gate)("Search settings, typed", () => {
     await page.close();
   });
 });
-
-it.skipIf(gate)("reveals the coding folder control after project creation with bounded ordinary keyboard navigation", async () => {
-  const review: CodingResultReview = { id: "unused-review", projectId: "unused-project", taskId: "unused-task", title: "Public fixture", sourcePath: "/work/public-fixture", status: "done", files: 0, conflicts: 0, patchComplete: true,
-    checks: { ran: 0, passed: 0, failed: 0 }, message: "Fixed public navigation fixture.", changes: [], textPatch: "", limitations: [], previewMessage: "" };
-  const p = await open("project", { viewport: { width: 760, height: 640 }, sessionReview: { state: { projects: [], selectedProjectId: null }, review, create: true } });
-  await expect.poll(() => p.locator("#project-sessions-add").isEnabled()).toBe(true);
-  // As the packaged fixture: focus/type/Tab, then Create. Do not focus or auto-scroll Choose before it is visible.
-  await p.locator("#project-sessions-name").focus(); await p.keyboard.type("Packaged Node navigation"); await p.keyboard.press("Tab");
-  await p.locator("#project-sessions-add").focus(); await p.keyboard.press("Space");
-  await expect.poll(() => p.locator("#project-sessions-select").inputValue()).toBe("navigation-project");
-  await expect.poll(() => p.locator("#project-coding-choose").isEnabled()).toBe(true);
-  expect(await p.evaluate(() => document.activeElement?.id)).toBe("project-sessions-request");
-  const position = (id: string) => p.locator("#" + id).evaluate(node => {
-    const box = node.getBoundingClientRect(); return { top: box.top, bottom: box.bottom, onscreen: box.top < innerHeight && box.bottom > 0 };
-  });
-  expect((await position("project-coding")).onscreen).toBe(false);
-  expect((await position("project-coding-choose")).onscreen).toBe(false);
-  let tabs = 0;
-  while (!(await position("project-coding-choose")).onscreen && tabs < 12) {
-    const before = await p.evaluateHandle(() => document.activeElement);
-    try {
-      await p.keyboard.press("Tab"); tabs++; await p.waitForTimeout(150);
-      await expect.poll(() => p.evaluate(previous => document.activeElement !== previous, before)).toBe(true);
-    } finally { await before.dispose(); }
-  }
-  expect(tabs).toBeGreaterThan(0); expect(tabs).toBeLessThanOrEqual(12);
-  expect((await position("project-coding")).onscreen).toBe(true);
-  expect((await position("project-coding-choose")).onscreen).toBe(true);
-  const box = await p.locator("#project-coding-choose").boundingBox(); expect(box).not.toBeNull();
-  expect(box!.y + box!.height / 2).toBeGreaterThan(0); expect(box!.y + box!.height / 2).toBeLessThan(640);
-  // Coordinate input cannot implicitly reveal an offscreen locator or manufacture the folder result.
-  await p.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
-  await expect.poll(() => p.evaluate(() => window.__pane.calls.filter(call => call.startsWith("choose-project-folder:")))).toEqual(["choose-project-folder:navigation-project"]);
-  expect(p.errors).toEqual([]); await p.close();
-}, 30_000);
-
-it.skipIf(gate)("returns from the chosen coding folder to an offscreen Sessions request using bounded reverse Tab navigation", async () => {
-  const review: CodingResultReview = { id: "unused-review", projectId: "unused-project", taskId: "unused-task", title: "Public fixture", sourcePath: "C:\\public-fixture", status: "done", files: 0, conflicts: 0, patchComplete: true,
-    checks: { ran: 0, passed: 0, failed: 0 }, message: "Fixed public navigation fixture.", changes: [], textPatch: "", limitations: [], previewMessage: "" };
-  const platform: StatusPlatform = { os: "win32", shortcuts: shownShortcuts(SHORTCUTS.win32, heldShortcuts(SHORTCUTS.win32, FALLBACK_SHORTCUTS.win32, [])),
-    dataDir: "%LOCALAPPDATA%\\ember", settingsFile: "%LOCALAPPDATA%\\ember\\settings.json", auditCopy: null, micIndicator: "", permissionsNote: "", speakerRejection: false, outputLevel: true, fixLabels: {}, desk: false, autostartNote: null };
-  const folder = "C:\\public-fixture", request = "Inspect only the explicitly selected private copy.";
-  const p = await open("project", { viewport: { width: 760, height: 640 }, platform, sessionReview: { state: { projects: [], selectedProjectId: null }, review, create: true, navigationFolder: folder } });
-  const box = (id: string) => p.locator("#" + id).evaluate(node => { const r = node.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, onscreen: r.top < innerHeight && r.bottom > 0 }; });
-  await expect.poll(() => p.locator("#project-sessions-add").isEnabled()).toBe(true);
-  await p.locator("#project-sessions-name").focus(); await p.keyboard.type("Packaged request navigation"); await p.keyboard.press("Tab");
-  await p.locator("#project-sessions-add").focus(); await p.keyboard.press("Space");
-  await expect.poll(() => p.locator("#project-sessions-select").inputValue()).toBe("navigation-project");
-  let forwards = 0;
-  while (!(await box("project-coding-choose")).onscreen && forwards < 12) { await p.keyboard.press("Tab"); forwards++; await p.waitForTimeout(150); }
-  expect((await box("project-coding-choose")).onscreen).toBe(true);
-  const choose = (await p.locator("#project-coding-choose").boundingBox())!;
-  expect(choose.y + choose.height / 2).toBeGreaterThan(0); expect(choose.y + choose.height / 2).toBeLessThan(640);
-  await p.mouse.click(choose.x + choose.width / 2, choose.y + choose.height / 2);
-  await expect.poll(() => p.locator("#project-coding-folder").textContent()).toContain(folder);
-  // Native UIA omits an offscreen group's descendants. Read geometry only: do not focus/fill/auto-scroll the request.
-  const before = { sessions: await box("project-sessions"), request: await box("project-sessions-request"), focused: await p.evaluate(() => document.activeElement?.id) };
-  expect(before.sessions.onscreen).toBe(false); expect(before.request.onscreen).toBe(false);
-  if (process.env.EMBER_UI_EVIDENCE) await p.screenshot({ path: path.join(process.env.EMBER_UI_EVIDENCE, "project-chosen-folder-request-viewport-760.png") });
-  await evidence(p, "project-chosen-folder-request-offscreen-760");
-  let backwards = 0;
-  while (!(await box("project-sessions-request")).onscreen && backwards < 12) { await p.keyboard.press("Shift+Tab"); backwards++; await p.waitForTimeout(150); }
-  expect(backwards).toBeGreaterThan(0); expect(backwards).toBeLessThanOrEqual(12);
-  const after = { sessions: await box("project-sessions"), request: await box("project-sessions-request"), focused: await p.evaluate(() => document.activeElement?.id) };
-  expect(after.sessions.onscreen).toBe(true); expect(after.request.onscreen).toBe(true);
-  if (process.env.EMBER_UI_EVIDENCE) {
-    await p.screenshot({ path: path.join(process.env.EMBER_UI_EVIDENCE, "project-request-revealed-viewport-760.png") });
-    fs.writeFileSync(path.join(process.env.EMBER_UI_EVIDENCE, "project-request-navigation-760.json"), JSON.stringify({ viewport: { width: 760, height: 640 }, forwards, backwards, before, after }, null, 2) + "\n");
-  }
-  // Only after ordinary navigation exposes the field may the existing driver focus/type/Tab and coordinate-click Send.
-  await p.locator("#project-sessions-request").focus(); await p.keyboard.type(request); await p.keyboard.press("Tab");
-  const send = (await p.locator("#project-sessions-send").boundingBox())!;
-  expect(send.y + send.height / 2).toBeGreaterThan(0); expect(send.y + send.height / 2).toBeLessThan(640);
-  await p.mouse.click(send.x + send.width / 2, send.y + send.height / 2);
-  await expect.poll(() => p.evaluate(() => window.__pane.calls.filter(call => call.startsWith("send-project-request:")))).toEqual(["send-project-request:" + request]);
-  await evidence(p, "project-request-revealed-760"); expect(p.errors).toEqual([]); await p.close();
-}, 30_000);
-
-it.skipIf(gate)("reveals the result and review controls after ordinary Projects pane navigation", async () => {
-  const review: CodingResultReview = { id: "navigation-review", projectId: "navigation-project", taskId: "navigation-task", title: "Public navigation review", sourcePath: "C:\\public-fixture", status: "done", files: 1, conflicts: 0, patchComplete: true,
-    checks: { ran: 2, passed: 1, failed: 1 }, message: "Private copy ready for review.", changes: [{ path: "test.cjs", kind: "modify", conflicts: [], patchUnsupported: [] }], textPatch: "--- a/test.cjs\n+++ b/test.cjs\n-1 + 1, 3\n+1 + 1, 2", limitations: [], previewMessage: "Text patch preview." };
-  const state: ProjectSessionsState = { selectedProjectId: "navigation-project", projects: [{ id: "navigation-project", name: "Public navigation project", goal: "", createdAt: 1, sessions: [] }] };
-  const p = await open("project", { viewport: { width: 760, height: 640 }, sessionReview: { state, review, navigationFolder: "C:\\public-fixture", navigationFolderSelected: true } });
-  const position = (select: string) => p.locator(select).evaluate(node => { const box = node.getBoundingClientRect(); return { top: box.top, bottom: box.bottom, onscreen: box.top < innerHeight && box.bottom > 0 }; });
-  const click = async (select: string) => {
-    const at = (await p.locator(select).boundingBox())!;
-    expect(at.y + at.height / 2).toBeGreaterThan(0); expect(at.y + at.height / 2).toBeLessThan(640);
-    await p.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
-  };
-  const action = '[aria-label="Review result: Public navigation review"]';
-  await expect.poll(() => p.locator(action).isEnabled()).toBe(true);
-  const before = { coding: await position("#project-coding"), action: await position(action) };
-  expect(before.coding.onscreen).toBe(false); expect(before.action.onscreen).toBe(false);
-  const reveal = async (select: string) => {
-    let tabs = 0;
-    while (!(await position(select)).onscreen && tabs < 12) { await p.keyboard.press("Tab"); tabs++; await p.waitForTimeout(150); }
-    expect((await position(select)).onscreen).toBe(true); return tabs;
-  };
-  const groupTabs = await reveal("#project-coding"), tabs = await reveal(action);
-  expect((await position(action)).onscreen).toBe(true);
-  await click(action);
-  await expect.poll(() => p.locator("#project-coding-review").isVisible()).toBe(true);
-  const opened = { coding: await position("#project-coding"), review: await position("#project-coding-review"), patch: await position("#project-coding-patch"), export: await position("#project-coding-export") };
-  expect(opened.review.onscreen).toBe(true); expect(opened.patch.onscreen).toBe(true);
-  // The packaged export helper checks Ready on Home, then returns to the top of Projects.
-  await click('a[href="#home-h"]'); await click('a[href="#project-h"]');
-  const beforeExport = { coding: await position("#project-coding"), export: await position("#project-coding-export") };
-  expect(beforeExport.coding.onscreen).toBe(false); expect(beforeExport.export.onscreen).toBe(false);
-  const exportGroupTabs = await reveal("#project-coding"), exportTabs = await reveal("#project-coding-export");
-  await click("#project-coding-export");
-  await expect.poll(() => p.evaluate(() => window.__pane.calls.includes("export-project-review:navigation-review"))).toBe(true);
-  await click("#project-coding-continue");
-  const beforeContinue = await position("#project-coding-continue-request");
-  const continueTabs = await reveal("#project-coding-continue-request");
-  await p.locator("#project-coding-continue-request").focus(); await p.keyboard.type("Check the newly requested change."); await p.keyboard.press("Tab");
-  await click("#project-coding-continue-send");
-  await expect.poll(() => p.evaluate(() => window.__pane.calls.includes("continue-project-review:navigation-review:navigation-project:Check the newly requested change."))).toBe(true);
-  if (process.env.EMBER_UI_EVIDENCE) {
-    fs.writeFileSync(path.join(process.env.EMBER_UI_EVIDENCE, "project-review-navigation-final-760.json"), JSON.stringify({ before, groupTabs, tabs, opened, beforeExport, exportGroupTabs, exportTabs, beforeContinue, continueTabs }, null, 2) + "\n");
-    await p.screenshot({ path: path.join(process.env.EMBER_UI_EVIDENCE, "project-review-open-viewport-760.png") });
-  }
-  expect(p.errors).toEqual([]); await p.close();
-}, 30_000);

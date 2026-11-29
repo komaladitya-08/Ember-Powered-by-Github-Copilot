@@ -1,7 +1,7 @@
 # ember-copilot
 
-Install [Ember](https://github.com/komaladitya-08/Ember-Powered-by-Github-Copilot), the cursor-companion agent powered
-by the GitHub Copilot SDK, from npm.
+Install [Ember](https://github.com/komaladitya-08/Ember-Powered-by-Github-Copilot), a coding agent with an optional
+companion, powered by the GitHub Copilot SDK, from npm.
 
 > **Beta, unsigned.** The Windows build has no code-signing certificate (SmartScreen may warn the first time), the
 > macOS builds are only ad-hoc signed (not notarized), and the Linux build is an AppImage. Use it if you're comfortable
@@ -154,7 +154,9 @@ the cache also holds another version, if it is older.
    (Accessibility, Screen Recording, Input Monitoring, Microphone).
 5. To remove what Ember keeps as well (its settings, logs, audit log, speech models, Voice Match voiceprint and
    sign-in), delete its data folder: `~/.config/ember` on Linux, `%LOCALAPPDATA%\ember` on Windows, or
-   `~/Library/Application Support/ember` on macOS, and on Linux also `~/Ember` (what Ember made on its desk).
+   `~/Library/Application Support/ember` on macOS, and on Linux also `~/Ember` (what Ember made on its desk); and
+   the coding sessions' own state beside it: `~/.local/state/ember-code` on Linux, `%LOCALAPPDATA%\ember-code` on
+   Windows, or `~/Library/Application Support/ember-code` on macOS.
 
 ## License
 

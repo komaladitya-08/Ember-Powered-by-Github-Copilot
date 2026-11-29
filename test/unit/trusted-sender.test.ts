@@ -172,4 +172,14 @@ describe("each preload bridges only its own window's channels", () => {
     for (const fn of Object.values(bridge.exposed.get("ember")!)) if (typeof fn === "function") (fn as (...a: unknown[]) => unknown)(() => undefined);
     for (const c of bridge.channels) expect(c).not.toMatch(/^(commands|prompt|targets):/);
   });
+
+  it("the settings window's: no chat channel through any of its bridges, the native chats being retired", async () => {
+    await channelsOf("../../app/preload/home", "ember");
+    expect(bridge.exposed.has("emberChat")).toBe(false);
+    for (const world of ["ember", "emberTargets", "emberExtensions", "emberProvider", "emberVault"]) {
+      bridge.channels.length = 0;
+      for (const fn of Object.values(bridge.exposed.get(world) ?? {})) if (typeof fn === "function") (fn as (...a: unknown[]) => unknown)(() => undefined);
+      for (const c of bridge.channels) expect(c, world).not.toMatch(/^chat:/);
+    }
+  });
 });

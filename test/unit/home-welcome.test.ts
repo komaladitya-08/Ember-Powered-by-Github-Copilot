@@ -6,8 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { CONVERSATION_TEXT_LIMIT } from "../../app/shared/conversation";
-import { CONSENT_CHANGES, CONSENT_VERSION, consentChangesSince } from "../../app/shared/consent";
-import { DEFAULT_SETTINGS, hasConsent } from "../../app/main/settings";
+import { CONSENT_CHANGES, CONSENT_VERSION, RETIRED_CONSENT_CHANGES, consentChangesSince } from "../../app/shared/consent";
 import {
   CONSENT_AGAIN, keptModeLine, firstRunWhy, CONSENT_CHANGE_SOURCES, CONSENT_SOURCES, CONSENT_TEXT, recheckMessage, STEP_TEXT, aboutNext, askWhy, TRY_TEXT, WELCOME_STEPS, checkState, signInText, checksHeadline, checksLater, checksNext, consentPoints, firstStep, fixCommand,
   gated, plainChecks, serviceSummary, signInView, SKIP_OWN, SKIP_SIGN_IN, stepAfter, stepBefore, stepCount, summaryRows, switchedLine, voiceTry,
@@ -65,7 +64,7 @@ describe("first run's steps", () => {
   });
 
   it("goes forward from the consent step only once the agreement is saved, and turned on every row left on (slice4-24)", () => {
-    expect(SCRIPT).toContain("const done = await window.ember.agreeFirstRun(sent, sha).catch(() => ({ ok: false, failed: [] as FirstRunRow[] }));");
+    expect(SCRIPT).toContain("const done = await window.ember.agreeFirstRun(sent, sha, companion).catch(() => ({ ok: false, failed: [] as FirstRunRow[] }));");
     expect(SCRIPT).toContain("return done.failed.length === 0;");
     expect(SCRIPT).not.toContain("deps.save({ consent:");
     expect(SCRIPT).toContain("step = gated(to, consented());");
@@ -86,7 +85,7 @@ describe("the consent in short", () => {
   const points = consentPoints({ service: "GitHub Copilot", kept: "kept 30 days", locked: false });
 
   it("says only what the full text says, each line paired with the words it shortens (review of #124)", () => {
-    expect(points.map(p => p.icon)).toEqual(["eye", "send", "hand", "lock", "plug"]);
+    expect(points.map(p => p.icon)).toEqual(["code", "eye", "send", "hand", "lock", "plug"]);
     const full = PAGE.slice(PAGE.indexOf("<details class=\"w-more\" id=\"w-full\">"), PAGE.indexOf("</details>", PAGE.indexOf("id=\"w-full\"")));
     // Every line has its sources, and every source is in the full text, which stays on the page unchanged.
     for (const p of points) {
@@ -95,7 +94,13 @@ describe("the consent in short", () => {
     }
     // And each line says what its sources say, in Ember's words.
     const pairs: [string, RegExp, string][] = [
-      ["eye", /I read the window you're working in, and for tasks I may take a screenshot of it\./, "reads the window you're working in"],
+      // Coding sessions first (CONSENT_VERSION 17, owner decision of 2026-11-28: the coding agent first).
+      ["code", /^Coding sessions work in a folder you choose with GitHub Copilot's own tools: they read and change files there and run commands, asking first as their permission mode says\./, "a session reads and changes the files there and runs commands, asking you first as its permission mode says"],
+      ["code", /What they read and their commands print goes to GitHub Copilot\./, "What a session reads, what its commands print and what you write to it go to"],
+      ["code", /Where this computer has a sandbox, their commands run inside it and may have no network; where it has none, a session says so\./, "may leave them without network access; where it has none, a session runs without one and says so before it starts"],
+      ["code", /I keep your sessions on this computer until you delete them or choose Forget everything\.$/, "on this computer until you delete the session or choose Forget everything"],
+      ["eye", /^With the companion on, I read the window you're working in, and for tasks I may take a screenshot of it\./, "With the companion on, it reads the window you're working in"],
+      ["eye", /I read the window you're working in, and for tasks I may take a screenshot of it\./, "With the companion on, it reads the window you're working in"],
       ["eye", /Never password prompts, or apps on your never-look list\./, "App windows on your never-look list and password prompts are never read"],
       ["send", /your request and what I read go to GitHub Copilot\. Nothing is sent before you ask\./, "Nothing is sent before you ask."],
       ["hand", /^I ask before acting in an app unless you turn on Interactive, and then still before anything risky there\./, "and then still before anything risky there"],
@@ -110,7 +115,7 @@ describe("the consent in short", () => {
       ["lock", /On this computer I keep your settings, logs and a record of what you asked and what I did \(kept 30 days\)\. If you save a workspace, I encrypt its paths and last request and answer\. If you give me a login, a card or contact details in my Secure Form, I keep them in my vault, locked with your computer's keyring\. I send no usage statistics\./, "It sends no usage statistics."],
       // The vault keeps something new on this computer (CONSENT_VERSION 10), so the summary says so too (merge review integ-y-6).
       ["lock", /in my Secure Form, I keep them in my vault, locked with your computer's keyring\./, "If you give Ember a login, a card or contact details in its Secure Form, it keeps them in its vault on this computer, locked with your computer's keyring"],
-      ["plug", /^Agreeing turns on what you leave on here, and you can turn any of it off later in Settings\. Other computers stay off until you turn them on\. While one of my questions is up, anyone near the computer can answer it by voice, without my name right after I ask\. If you teach me your voice, I keep a voiceprint I refine from your requests, and the words you correct \(never audio\)\.$/, "<b>Agreeing turns on</b> what you leave switched on here"],
+      ["plug", /^Agreeing turns on coding sessions and what you leave on here, and you can turn any of it off later in Settings\. Other computers stay off until you turn them on\. While one of my questions is up, anyone near the computer can answer it by voice, without my name right after I ask\. If you teach me your voice, I keep a voiceprint I refine from your requests, and the words you correct \(never audio\)\.$/, "<b>Agreeing turns on</b> coding sessions, and what you leave switched on here"],
       ["plug", /you can turn any of it off later in Settings/, "you can turn any of them off later in Settings"],
       ["plug", /If you teach me your voice, I keep a voiceprint I refine from your requests/, "it keeps your voiceprint and keeps refining it from requests it is sure are yours (numbers, never audio), and it keeps the words you correct"],
       // Said plainly at setup (owner decision B of 2026-11-12).
@@ -136,81 +141,36 @@ describe("the consent in short", () => {
   });
 
   it("names the organisation's service, and says nothing is sent while locked down", () => {
-    expect(consentPoints({ service: "your organisation's model service (llm.example.com)", kept: "kept 7 days", locked: false })[1].text).toContain("go to your organisation's model service (llm.example.com).");
+    expect(consentPoints({ service: "your organisation's model service (llm.example.com)", kept: "kept 7 days", locked: false })[2].text).toContain("go to your organisation's model service (llm.example.com).");
+    expect(consentPoints({ service: "your organisation's model service (llm.example.com)", kept: "kept 7 days", locked: false })[0].text).toContain("goes to your organisation's model service (llm.example.com).");
     const locked = consentPoints({ service: "GitHub Copilot", kept: "none deleted until your organisation fixes its policy", locked: true });
-    expect(locked[1].text).toBe("While your organisation's policy locks me down, nothing is sent to a model service, so I can't answer or act.");
-    expect(locked[3].text).toContain("(none deleted until your organisation fixes its policy)");
-  });
-
-  it("requires a fresh agreement for folder copying and discloses full-file exports and retained private copies", () => {
-    const settings = structuredClone(DEFAULT_SETTINGS);
-    settings.consent = { version: 13, at: "2026-11-15T00:00:00Z" };
-    expect(hasConsent(settings)).toBe(false);
-    settings.consent.version = 14;
-    expect(hasConsent(settings)).toBe(false);
-    settings.consent.version = 15;
-    expect(hasConsent(settings)).toBe(true);
-    const start = PAGE.indexOf('<li data-icon="lock"><b>Coding projects</b>');
-    const full = PAGE.slice(start, PAGE.indexOf("</li>", start));
-    expect(full).toContain("Choosing a project folder checks its location without reading its contents.");
-    expect(full).toContain("commands run in a restricted workspace under your existing approval mode");
-    expect(full).toContain("changing the account or provider identity clears them");
-    expect(full).toContain("if cleanup cannot be verified, private copies may remain and block new coding work until resolved");
-    expect(full).toContain("complete captured project files, including unchanged files, in your chosen folder until you remove them");
-    expect(full).toContain("Exporting never applies changes to the original");
-    expect(consentChangesSince(13)).toEqual([CONSENT_CHANGES[14], CONSENT_CHANGES[15]]);
-    expect(points.find(point => point.icon === "send")!.text).toContain("requested files and command output");
-    expect(points.find(point => point.icon === "lock")!.text).toContain("including unchanged files, until you remove them");
-  });
-
-  it("asks again before explicit encrypted code/context retention and keeps opening a saved draft inert", () => {
-    expect(CONSENT_VERSION).toBe(15);
-    expect(consentChangesSince(14)).toEqual([CONSENT_CHANGES[15]]);
-    expect(CONSENT_CHANGES[15]).toContain("If you choose Save coding draft");
-    expect(CONSENT_CHANGES[15]).toContain("complete captured files, the last request and summary, and historical check outcomes");
-    expect(CONSENT_CHANGES[15]).toContain("Opening a saved draft never resumes work");
-    expect(PAGE).toContain("locked with your computer's keyring, until you choose Forget saved draft, Forget all saved drafts or Forget everything.");
-    expect(PAGE).toContain("Saved context is untrusted history, never permission for new work.");
-    const sharing = "When you start a new request from an imported draft, its saved request and summary may go to your connected model as historical context.";
-    expect(PAGE).toContain(sharing); expect(CONSENT_CHANGES[15]).toContain(sharing);
-    expect(points.find(point => point.icon === "send")!.text).toContain(sharing);
-    expect(points.find(point => point.icon === "lock")!.text).toContain("Save coding draft encrypts complete captured files");
-  });
-
-  it("uses that same consent version for separately enabled public npm metadata sharing without granting a dependency set", () => {
-    expect(CONSENT_VERSION).toBe(15); expect(consentChangesSince(14)).toEqual([CONSENT_CHANGES[15]]);
-    const start = PAGE.indexOf('<li data-icon="lock"><b>Coding projects</b>'), full = PAGE.slice(start, PAGE.indexOf("</li>", start));
-    expect(full).toContain("If you separately enable public dependencies for a WSL coding project");
-    expect(full).toContain("public npm package names and versions to registry.npmjs.org.");
-    expect(full).toContain("Project files and private registry credentials are never sent there.");
-    expect(full).toContain("Each exact set still follows your normal approval mode, and commands remain offline.");
-    for (const line of [CONSENT_CHANGES[15], points.find(point => point.icon === "send")!.text]) {
-      expect(line).toContain("If you separately enable public dependencies");
-      expect(line).toContain("after the normal approval decision for that exact set");
-      expect(line).toContain("I send no project files or private registry credentials there, and commands remain offline.");
-    }
+    expect(locked[2].text).toBe("While your organisation's policy locks me down, nothing is sent to a model service, so I can't answer or act.");
+    expect(locked[0].text).not.toContain("goes to");
+    expect(locked[4].text).toContain("(none deleted until your organisation fixes its policy)");
   });
 
   it("tells someone who agreed to an earlier version what changed since, each line from the full text and true for them (first-run-4, safety-privacy-8, slice4-x9-3)", () => {
     const full = PAGE.slice(PAGE.indexOf("<details class=\"w-more\" id=\"w-full\">"), PAGE.indexOf("</details>", PAGE.indexOf("id=\"w-full\"")));
     // Every bump has its line, so a bump can't ship without one, and every line is paired with the full text's words.
+    // A version whose change was for a feature since retired has nothing left to tell (RETIRED_CONSENT_CHANGES).
     for (let v = 2; v <= CONSENT_VERSION; v++) {
+      if ((RETIRED_CONSENT_CHANGES as readonly number[]).includes(v)) { expect(CONSENT_CHANGES[v], `version ${v}`).toBeUndefined(); continue; }
       expect(CONSENT_CHANGES[v], `version ${v}`).toBeTruthy();
       expect(CONSENT_CHANGE_SOURCES[v]?.length, `version ${v}`).toBeGreaterThan(0);
       for (const source of CONSENT_CHANGE_SOURCES[v]) expect(full, `${v}: ${source}`).toContain(source);
     }
     expect(Object.keys(CONSENT_CHANGES).map(Number).every(v => v >= 2 && v <= CONSENT_VERSION)).toBe(true);
-    expect(consentChangesSince(6)).toEqual([CONSENT_CHANGES[7], CONSENT_CHANGES[8], CONSENT_CHANGES[9], CONSENT_CHANGES[10], CONSENT_CHANGES[11], CONSENT_CHANGES[12], CONSENT_CHANGES[13], CONSENT_CHANGES[14], CONSENT_CHANGES[15]]);
+    expect(consentChangesSince(6)).toEqual([CONSENT_CHANGES[7], CONSENT_CHANGES[8], CONSENT_CHANGES[9], CONSENT_CHANGES[10], CONSENT_CHANGES[11], CONSENT_CHANGES[12], CONSENT_CHANGES[13], CONSENT_CHANGES[17]]);
     expect(consentChangesSince(6)[0]).toContain("“Keep my recent conversation”");
-    expect(consentChangesSince(4)).toEqual([CONSENT_CHANGES[5], CONSENT_CHANGES[6], CONSENT_CHANGES[7], CONSENT_CHANGES[8], CONSENT_CHANGES[9], CONSENT_CHANGES[10], CONSENT_CHANGES[11], CONSENT_CHANGES[12], CONSENT_CHANGES[13], CONSENT_CHANGES[14], CONSENT_CHANGES[15]]);
+    expect(consentChangesSince(4)).toEqual([CONSENT_CHANGES[5], CONSENT_CHANGES[6], CONSENT_CHANGES[7], CONSENT_CHANGES[8], CONSENT_CHANGES[9], CONSENT_CHANGES[10], CONSENT_CHANGES[11], CONSENT_CHANGES[12], CONSENT_CHANGES[13], CONSENT_CHANGES[17]]);
     // Setup says plainly that anyone near the computer can answer Ember by voice (owner decision B of 2026-11-12).
     expect(consentChangesSince(7)[0]).toBe("While one of my questions is up, anyone near the computer can answer it by voice, and for a few seconds after I ask, I listen for that answer without my name. With Voice Match on, only your voice can say yes.");
     // Version 9, said truthfully to someone who agreed before: their settings stay, and they are asked about Interactive
     // only while its card isn't agreed and their organisation allows it, when its row shows (slice4-25, slice4-x9-3).
     expect(consentChangesSince(8)[0]).toBe("If you haven't agreed to Interactive yet, agreeing now turns it on unless you switch it off here or your organisation keeps it off, so I don't ask before ordinary steps in an app. Your other settings stay as they are.");
     // Version 10: what the vault keeps, and that only Autopilot fills it in (vault-4).
-    expect(consentChangesSince(8)).toHaveLength(7);
-    expect(consentChangesSince(9)).toEqual([CONSENT_CHANGES[10], CONSENT_CHANGES[11], CONSENT_CHANGES[12], CONSENT_CHANGES[13], CONSENT_CHANGES[14], CONSENT_CHANGES[15]]);
+    expect(consentChangesSince(8)).toHaveLength(6);
+    expect(consentChangesSince(9)).toEqual([CONSENT_CHANGES[10], CONSENT_CHANGES[11], CONSENT_CHANGES[12], CONSENT_CHANGES[13], CONSENT_CHANGES[17]]);
     expect(consentChangesSince(0)).toEqual([]);
     expect(consentChangesSince(CONSENT_VERSION)).toEqual([]);
     for (const line of Object.values(CONSENT_CHANGES)) expect(line, line).not.toMatch(/\bwe\b|\bus\b|\bour\b|"/i);
@@ -493,7 +453,9 @@ describe("the try step", () => {
     const row = (voice: Parameters<typeof summaryRows>[0]["voice"]) => summaryRows({ character: "Cinder", size: 60, signedIn: null, voice, keys: null })[2];
     expect(row("no-mic")).toEqual({ label: "“Hey Ember”", value: "On, but the microphone isn't working" });
     expect(row("mic-off")).toEqual({ label: "“Hey Ember”", value: "On, but the microphone is off" });
-    expect(SCRIPT).toContain('$("w-try-voice").hidden = vs !== "listening" && vs !== "waiting";');
+    expect(SCRIPT).toContain('$("w-try-voice").hidden = companionOff || (vs !== "listening" && vs !== "waiting");');
+    // With the companion off there is no listening to try (docs/CODING-APP.md §5).
+    expect(SCRIPT).toContain('const companionOff = settings?.companion?.enabled === false;');
     expect(SCRIPT).toContain('$("w-voice-later").textContent = vs === "no-models" ? TRY_TEXT.voiceNoModels : vs === "no-mic" ? TRY_TEXT.voiceNoMic : vs === "cant-listen" ? TRY_TEXT.voiceCantListen : vs === "mic-off" ? TRY_TEXT.voiceMicOff : TRY_TEXT.voiceLater;');
   });
 

@@ -31,10 +31,6 @@ import { friendlyError, lostWords } from "../../app/main/agent/presenter";
 import { PROVIDER_NO_KEYRING, PROVIDER_NO_MODEL_HERE, providerSealLine, PROVIDER_WORDS, reminderDeleteScope, betterRecallDownloadLabel, betterRecallProgress, betterRecallText, modelDestination, providerAgreedChecked, providerAgreedText, providerAgreedUnlisted, providerHeldUnlisted, providerCardShown, providerConsentText, providerHeldChecking, providerHeldHint, providerHeldKept, providerHeldKey, recipientWords, providerHint, providerTestText, providerTestWaits } from "../../app/renderer/home/copy";
 
 describe("settings window words", () => {
-  it("labels named coding-session reviews and their changed-result notice", () => {
-    expect(conv.sessionReviewWords("Review the API")).toEqual({ button: "Review changes", label: "Review changes: Review the API" });
-    expect(conv.sessionReviewChanged()).toBe("This coding review changed. Open it again from the current session.");
-  });
   it("counts model calls and tokens the way people say them", () => {
     expect(usageLine({ calls: 0, inputTokens: 0, outputTokens: 0 })).toBe("");
     expect(usageLine({ calls: 1, inputTokens: 312, outputTokens: 40 })).toBe("This session: 1 model call, 312 tokens in, 40 tokens out.");
@@ -1591,13 +1587,13 @@ describe("Apps & privacy's screenshot switch (safety-privacy-7)", () => {
 
   it("is what Apps & privacy's copy of the consent says, where first run's words no longer fit there (safety-privacy-r4)", async () => {
     const { privacyFoldWords } = await import("../../app/renderer/home/copy");
-    const first = "It reads the window you're working in through the desktop's accessibility service, and for tasks it may take a screenshot of it. App windows on your never-look list and password prompts are never read. The list is in settings, and common password managers are on it already.";
+    const first = "With the companion on, it reads the window you're working in through the desktop's accessibility service, and for tasks it may take a screenshot of it. App windows on your never-look list and password prompts are never read. The list is in settings, and common password managers are on it already.";
     // The words are first run's own, as the page has them.
     expect(page.replace(/<[^>]+>/g, "")).toContain(first);
     expect(privacyFoldWords(first, { screenImages: true })).toBe(
-      "It reads the window you're working in through the desktop's accessibility service, and for tasks it may take a screenshot of it. App windows on your never-look list and password prompts are never read. The list is below, under Never look at, and common password managers are on it already.");
+      "With the companion on, it reads the window you're working in through the desktop's accessibility service, and for tasks it may take a screenshot of it. App windows on your never-look list and password prompts are never read. The list is below, under Never look at, and common password managers are on it already.");
     expect(privacyFoldWords(first, { screenImages: false })).toBe(
-      "It reads the window you're working in through the desktop's accessibility service. Send screenshots for tasks is off (below), so it takes no screenshots for tasks. App windows on your never-look list and password prompts are never read. The list is below, under Never look at, and common password managers are on it already.");
+      "With the companion on, it reads the window you're working in through the desktop's accessibility service. Send screenshots for tasks is off (below), so it takes no screenshots for tasks. App windows on your never-look list and password prompts are never read. The list is below, under Never look at, and common password managers are on it already.");
     // Any other text is left as it is.
     expect(privacyFoldWords("It sends no usage statistics.", { screenImages: false })).toBe("It sends no usage statistics.");
   });

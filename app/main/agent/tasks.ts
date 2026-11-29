@@ -9,7 +9,6 @@
  */
 
 import crypto from "node:crypto";
-import { copyPriorCodingDraftContext } from "./coding-draft-context";
 import type { TaskWindow } from "./task-controls";
 import { TASK_READING_LEASE_MS, TASK_STOPPING, type TaskCard } from "../../shared/overlay";
 import type { Logger } from "../logger";
@@ -191,10 +190,7 @@ const AWAY_POLL_MS = 5000;
 
 /** How a task was asked for (TaskManager.start's options). */
 export interface StartOptions {
-  codingWorkspace?: TaskSpec["codingWorkspace"];
-  codingCompletion?: true;
   handoffSummary?: string;
-  priorCodingContext?: TaskSpec["priorCodingContext"];
   deferHandoff?: true;
   target?: WindowTarget & { app?: string };
   mode?: "do" | "guide";
@@ -429,7 +425,6 @@ export class TaskManager {
    * absent: this computer), and `where` its card's badge when that isn't this computer. `commandWords`: TaskSpec's.
    */
   start(goal: string, opts: StartOptions = {}): Task {
-    if (opts.priorCodingContext) opts = { ...opts, priorCodingContext: copyPriorCodingDraftContext(opts.priorCodingContext) };
     const id = `${++this.n}-${crypto.randomUUID().slice(0, 8)}`;
     // (Said while it waits behind others at work: one that starts at once says "Working…" at once.)
     const task: Task = { id, goal, title: titleOf(goal), status: "queued", detail: opts.mode === "guide" ? "Starts when another guide ends" : "Starts when another task ends", result: null, started: Date.now(), finished: null,
@@ -442,7 +437,7 @@ export class TaskManager {
     this.specs.set(id, { goal, opts: { ...opts, target, userWords: opts.userWords ?? goal,
       ...(opts.userWords === undefined && opts.commandWords === undefined ? { commandWords: "", typedOnly: true } : {}),
       ...(opts.agreed ? { agreed: [...opts.agreed] } : {}) } });
-    this.queue.push({ task, spec: { id, goal, target, mode: opts.mode ?? "do", ...(opts.codingWorkspace ? { codingWorkspace: opts.codingWorkspace } : {}), ...(opts.codingCompletion ? { codingCompletion: true } : {}), ...(opts.handoffSummary ? { handoffSummary: opts.handoffSummary } : {}), ...(opts.priorCodingContext ? { priorCodingContext: opts.priorCodingContext } : {}), ...(opts.deferHandoff ? { deferHandoff: true } : {}), ...(opts.userWords !== undefined ? { userWords: opts.userWords } : {}),
+    this.queue.push({ task, spec: { id, goal, target, mode: opts.mode ?? "do", ...(opts.handoffSummary ? { handoffSummary: opts.handoffSummary } : {}), ...(opts.deferHandoff ? { deferHandoff: true } : {}), ...(opts.userWords !== undefined ? { userWords: opts.userWords } : {}),
       ...(opts.agreed?.length ? { agreed: opts.agreed } : {}), ...(opts.screen ? { screen: opts.screen } : {}), ...(opts.targetId ? { targetId: opts.targetId } : {}),
       ...(opts.commandWords !== undefined ? { commandWords: opts.commandWords } : {}), ...(opts.typedOnly ? { typedOnly: true } : {}), ...(opts.partWay ? { partWay: true } : {}),
       ...(opts.checkWords !== undefined ? { checkWords: opts.checkWords } : {}) } });
@@ -839,9 +834,9 @@ export class TaskManager {
       try { settingsKey = typeof key === "function" ? key() : key; } catch { /* named none: it may be taken */ }
       result = { success: false, summary: friendlyError(err instanceof Error ? err.message : String(err), undefined, { provider: this.d.provider, settingsKey }) };
     }
-    // Mixed work must not begin its second part while the first worker can still act. Keep the first task stoppable
-    // and its slot occupied until disposal completes; a failed cleanup is never a successful handoff, even on Stop.
-    if (spec.deferHandoff || spec.codingWorkspace) {
+    // A sequence must not begin its next step while the previous worker can still act. Keep the task stoppable and
+    // its slot occupied until disposal completes; a failed cleanup is never a successful handoff, even on Stop.
+    if (spec.deferHandoff) {
       const sessionId = worker.sessionId;
       let disposed = false;
       const slow = setTimeout(() => { this.slowCleanup.add(task.id); this.publish(); }, 5000);
@@ -863,7 +858,7 @@ export class TaskManager {
       }
       this.settled(task, this.cleanupComplete(worker, disposed) ? "complete" : "unknown", safe);
       try {
-        if (!disposed) this.finish(task, "failed", { success: false, summary: spec.deferHandoff ? "I couldn't confirm the first part stopped, so the next part didn't start." : "I couldn't confirm that the coding task stopped." });
+        if (!disposed) this.finish(task, "failed", { success: false, summary: "I couldn't confirm the first part stopped, so the next part didn't start." });
         else if (abort.signal.aborted && this.cutOff) this.finish(task, "failed", { success: false, summary: this.cutOff });
         else if (spec.deferHandoff && !abort.signal.aborted && result.success && !safe) {
           this.finish(task, "failed", { ...result, success: false, summary: `${result.summary} I couldn't confirm every step finished, so the next part didn't start.`.trim() });

@@ -257,7 +257,8 @@ const MAIN = fs.readFileSync(path.resolve("app/main/main.ts"), "utf8")
 describe("main.ts holds each shortcut by its default or its fallback, and names the one it holds (D-45b)", () => {
   it("registers Ember's shortcuts and the question keys through holdShortcuts with this OS's fallbacks", () => {
     expect(MAIN).toContain("const fb = FALLBACK_SHORTCUTS[platform.os];");
-    expect(MAIN).toContain("holdShortcuts(ALWAYS_HELD, sc, fb, {");
+    // With the companion off, only Stop and Settings are held (companion.ts companionParts().shortcuts).
+    expect(MAIN).toContain("holdShortcuts(ALWAYS_HELD.filter(id => heldIds.includes(id)), sc, fb, {");
     expect(MAIN).toContain("holdShortcuts(QUESTION_KEYS.map(k => k.id), sc, fb, {");
     // No accelerator is registered past it, but the menu's (never registered) and nothing else.
     expect(MAIN.match(/globalShortcut\.register\(/g)).toHaveLength(2);
@@ -356,28 +357,31 @@ describe("Ask Ember in the OS's launcher (D-45b)", () => {
     expect(at({ onboarded: false })).toBe("settings");
   });
 
-  it("puts Ask Ember in the Windows jump list, starting Ember.exe with --ask", () => {
-    expect(jumpListTasks({ execPath: "C:\\Users\\ana\\AppData\\Local\\Programs\\Ember\\Ember.exe", appPath: "unused", packaged: true })).toEqual([{
-      program: "C:\\Users\\ana\\AppData\\Local\\Programs\\Ember\\Ember.exe", arguments: "--ask", title: "Ask Ember",
-      description: "Open the ask box", iconPath: "C:\\Users\\ana\\AppData\\Local\\Programs\\Ember\\Ember.exe", iconIndex: 0,
-    }]);
+  it("puts Ask Ember and Settings… in the Windows jump list, starting Ember.exe with --ask and --show-settings", () => {
+    const exe = "C:\\Users\\ana\\AppData\\Local\\Programs\\Ember\\Ember.exe";
+    expect(jumpListTasks({ execPath: exe, appPath: "unused", packaged: true })).toEqual([
+      { program: exe, arguments: "--ask", title: "Ask Ember", description: "Open the ask box", iconPath: exe, iconIndex: 0 },
+      { program: exe, arguments: "--show-settings", title: "Settings…", description: "Open Ember's settings", iconPath: exe, iconIndex: 0 },
+    ]);
     // A development run: Electron with the app's folder first, quoted (it may have spaces).
     expect(jumpListTasks({ execPath: "C:\\repo\\node_modules\\electron\\dist\\electron.exe", appPath: "C:\\My Repos\\ember", packaged: false })[0].arguments).toBe("\"C:\\My Repos\\ember\" --ask");
   });
 
-  it("puts Ask Ember in the Dock menu on a Mac", () => {
-    let asked = 0;
-    const items = dockMenuItems(() => { asked++; });
-    expect(items.map(i => i.label)).toEqual(["Ask Ember"]);
+  it("puts Ask Ember and Settings… in the Dock menu on a Mac", () => {
+    let asked = 0, settings = 0;
+    const items = dockMenuItems(() => { asked++; }, () => { settings++; });
+    expect(items.map(i => i.label)).toEqual(["Ask Ember", "Settings…"]);
     items[0].click();
-    expect(asked).toBe(1);
+    items[1].click();
+    expect([asked, settings]).toEqual([1, 1]);
   });
 
-  it("gives the Linux desktop entry an Ask Ember action that starts Ember with --ask (RPM and AppImage)", () => {
+  it("gives the Linux desktop entry Ask Ember and Settings… actions that start Ember with --ask and --show-settings (RPM and AppImage)", () => {
     const groups = desktopGroups(fs.readFileSync(path.resolve("packaging/ember.desktop"), "utf8"));
-    expect(Object.keys(groups)).toEqual(["[Desktop Entry]", "[Desktop Action Ask]"]);
-    expect(groups["[Desktop Entry]"]).toMatchObject({ Exec: "ember", Actions: "Ask;" });
+    expect(Object.keys(groups)).toEqual(["[Desktop Entry]", "[Desktop Action Ask]", "[Desktop Action Settings]"]);
+    expect(groups["[Desktop Entry]"]).toMatchObject({ Exec: "ember", Actions: "Ask;Settings;" });
     expect(groups["[Desktop Action Ask]"]).toEqual({ Name: "Ask Ember", Exec: "ember --ask" });
+    expect(groups["[Desktop Action Settings]"]).toEqual({ Name: "Settings…", Exec: "ember --show-settings" });
     // The AppImage takes the entry as it is: nothing there rewrites its Exec lines (a rewrite of every Exec= would turn
     // the action into a second "open settings").
     const appimage = fs.readFileSync(path.resolve("scripts/package/appimage.sh"), "utf8");
@@ -394,9 +398,10 @@ describe("Ask Ember in the OS's launcher (D-45b)", () => {
     expect(r.status, r.stderr).toBe(0);
     const ember = `"${path.resolve("node_modules/.bin/electron")}" "${path.resolve(".")}"`;
     const apps = desktopGroups(fs.readFileSync(path.join(home, ".local/share/applications/ember-dev.desktop"), "utf8"));
-    expect(Object.keys(apps)).toEqual(["[Desktop Entry]", "[Desktop Action Ask]"]);
-    expect(apps["[Desktop Entry]"]).toMatchObject({ Name: "Ember (dev)", Exec: ember, Actions: "Ask;" });
+    expect(Object.keys(apps)).toEqual(["[Desktop Entry]", "[Desktop Action Ask]", "[Desktop Action Settings]"]);
+    expect(apps["[Desktop Entry]"]).toMatchObject({ Name: "Ember (dev)", Exec: ember, Actions: "Ask;Settings;" });
     expect(apps["[Desktop Action Ask]"]).toEqual({ Name: "Ask Ember", Exec: `${ember} --ask` });
+    expect(apps["[Desktop Action Settings]"]).toEqual({ Name: "Settings…", Exec: `${ember} --show-settings` });
     // Started at login: the entry alone, with the autostart switch in its own group.
     const login = desktopGroups(fs.readFileSync(path.join(home, ".config/autostart/ember-dev.desktop"), "utf8"));
     expect(Object.keys(login)).toEqual(["[Desktop Entry]"]);
@@ -411,16 +416,18 @@ describe("Ask Ember in the OS's launcher (D-45b)", () => {
     expect(second({ onboarded: true, sessionProblem: false })).toBe("ask");
     expect(second({ onboarded: false, sessionProblem: false })).toBe("settings");
     expect(second({ onboarded: true, sessionProblem: true })).toBe("settings");
-    // Else settings from the keyboard (at Ask Ember… or Stop everything while the keyboard needs them), not plain settings.
-    expect(MAIN).toMatch(/if \(view === "ask"\) openAsk\(\{ source: "launcher" \}\); else showHomeFromKeys\(\); \}\);/);
+    // Else settings from the keyboard (at Ask Ember… or Stop everything while the keyboard needs them), not plain settings;
+    // a plain second start opens the coding window instead while coding sessions are on (docs/CODING-APP.md).
+    // A second start for the launchers' Settings… (--show-settings), or before first run is done, opens settings.
+    expect(MAIN).toContain('if (view === "ask") openAsk({ source: "launcher" }); else if (ask || wantsSettings(argv) || !settings.get().onboarded || !showCode()) showHomeFromKeys(); });');
   });
 
   it("main.ts opens the ask box for --ask, sets up the jump list and the Dock menu", () => {
-    expect(MAIN).toContain('app.on("second-instance", (_e, argv) => { const ask = wantsAsk(argv); log.info("instance.second", ask ? { ask } : {}); const view = ask ? startView({ onboarded: settings.get().onboarded, showSettings: false, atLogin: false, sessionProblem: !!sessionGreeting(readEnvironment()), ask }) : "settings"; if (view === "ask") openAsk({ source: "launcher" }); else showHomeFromKeys(); });');
+    expect(MAIN).toContain('app.on("second-instance", (_e, argv) => { const ask = wantsAsk(argv); log.info("instance.second", ask ? { ask } : {}); const view = ask ? startView({ onboarded: settings.get().onboarded, showSettings: false, atLogin: false, sessionProblem: !!sessionGreeting(readEnvironment()), ask }) : "settings"; if (view === "ask") openAsk({ source: "launcher" }); else if (ask || wantsSettings(argv) || !settings.get().onboarded || !showCode()) showHomeFromKeys(); });');
     expect(MAIN).toContain("ask: wantsAsk(process.argv)");
     expect(MAIN).toContain('if (view === "ask") openAsk({ source: "launcher" });');
     expect(MAIN).toContain('log.info("launcher.tasks", { ok: app.setUserTasks(jumpListTasks({ execPath: process.execPath, appPath: app.getAppPath(), packaged: app.isPackaged })) });');
     // Each says it is set (the smoke test requires the line on its OS): whether Windows took the jump list, and the Dock menu.
-    expect(MAIN).toContain('if (platform.os === "darwin" && app.dock) { app.dock.setMenu(Menu.buildFromTemplate(dockMenuItems(() => openAsk({ source: "launcher" })))); log.info("launcher.dock", {}); }');
+    expect(MAIN).toContain('if (platform.os === "darwin" && app.dock) { app.dock.setMenu(Menu.buildFromTemplate(dockMenuItems(() => openAsk({ source: "launcher" }), () => showHomeFromKeys()))); log.info("launcher.dock", {}); }');
   });
 });

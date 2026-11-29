@@ -1,5 +1,9 @@
 # Windows conductor and companion acceptance
 
+> **28 November 2026:** the coding parts of this checklist (files-only and Node-only coding, project coding folders,
+> coding reviews) describe the isolated-copy coding path, retired with its tests (PLAN.md §10, "Coding agent by
+> default"); the commands they name no longer exist. The desktop, companion and commands checks still apply.
+
 Use a Windows 10 22H2 or Windows 11 laptop for the native checks below. Record the exact commit, Windows build,
 display scales, input language, model/provider and approval mode with each result. A passing automated suite does
 not certify real app focus, microphone quality, cursor ownership or a coding execution boundary.

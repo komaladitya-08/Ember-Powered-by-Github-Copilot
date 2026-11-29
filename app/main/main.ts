@@ -26,9 +26,9 @@ import { ANSWER_CLOSED_STATUS, TaskVoiceTrust, VoiceRefusals, answerStatusOnQues
 import { ModeRecord, modeIntents } from "./policy/mode-record";
 import { ModeSeal } from "./policy/mode-seal";
 import { inspectEnvironment, keyboardRoute, sessionGreeting, type EnvReport } from "./environment";
-import { createCommandWindow, createHomeWindow, createPromptWindow, createVaultWindow, isTrustedSender, keepClearOf, quitQuestion, setTextScale, settingsFromHome, setUpAppChrome } from "./windows";
+import { createCommandWindow, createHomeWindow, createPromptWindow, createVaultWindow, isTrustedSender, keepClearOf, openCodeWindow, quitQuestion, setTextScale, settingsFromHome, setUpAppChrome } from "./windows";
 import { UPDATED_QUESTION, createUpdateCheck, restartAfterUpdate, updatedDetail } from "./install-watch";
-import { IPC, TASKS_PUSH_MS, type CodingWorkspaceState, type Status, type SignInProgress, type AskContext, type ListenOnceStatus, type VoiceMatchStatus, type ProjectSelection, type ProjectResult, type ProjectWorkspaceReply, type HearResult, type RetryResult } from "../shared/ipc";
+import { IPC, TASKS_PUSH_MS, type Status, type SignInProgress, type AskContext, type ListenOnceStatus, type VoiceMatchStatus, type ProjectSelection, type ProjectResult, type ProjectWorkspaceReply, type HearResult, type RetryResult } from "../shared/ipc";
 import { OVERLAY, IDLE_BUBBLE, answerEndShown, askSuggestions, askSuggestionsComing, bubbleBoxOf, suggestOf, suggestionsShown, wholeSeenOf, type EmberState, type Rect } from "../shared/overlay";
 import { MIC_PROBLEM_MENU } from "../shared/mic";
 import { applyPagePrefs, pagePrefs, textScale } from "./page-prefs";
@@ -69,8 +69,7 @@ import { ALWAYS_HELD, FALLBACK_SHORTCUTS, heldShortcuts, shownShortcuts, type Sh
 import type { DeskPlace } from "./desk/place";
 import { DeskView } from "./desk/view";
 import { createTaskWindowControl, taskControl } from "./agent/task-controls";
-import { AgentHost, codingAvailable, CODING_UNAVAILABLE, explainSignInError, gitHubReachable, idleWord, POLICY_CHANGED_STOP, SCREEN_LOCKED_STOP, SIGN_OUT_NOT_KEPT, STOPPED_EVERYTHING, unansweredWord, type Hands, type TranscriptEntry } from "./agent/host";
-import { unconfirmedCodingCleanupReceipt, type CodingCleanupReceipt } from "./agent/coding-retirement";
+import { AgentHost, explainSignInError, gitHubReachable, idleWord, POLICY_CHANGED_STOP, SCREEN_LOCKED_STOP, SIGN_OUT_NOT_KEPT, STOPPED_EVERYTHING, unansweredWord, type Hands, type TranscriptEntry } from "./agent/host";
 import { composerSendRefusal } from "./agent/composer-refusal";
 import { CONVERSATION_TEXT_LIMIT, conversationRequest } from "../shared/conversation";
 import { projectAfterStatus, projectChoice, projectJobStops, projectMay, projectCommandFolder, projectCommandProblem, projectCommandText, projectNames, projectRefusedText, projectSelection, projectStopped, removeProjectFile, projectPrompt, projectTurnRequest, ProjectInputError, ProjectModelError, PROJECT_MODEL_FAILED, PROJECT_PREVIOUS_ELSEWHERE, type ProjectSource } from "./agent/project";
@@ -80,23 +79,10 @@ import { recordVaultFill } from "./vault/fill-barrier";
 import { applyNaturalVoicePreference, naturalVoiceChoices, naturalVoiceWanted } from "./voice-choice";
 import { applyProjectPatch, readProjectPatch, type ProjectPatch } from "./agent/project-patch";
 import { ProjectWorkspaceStore, workspaceAction, type ProjectExchange } from "./agent/project-workspaces";
-import { CodingWorkspaceStore, codingBranch, type CodingWorkspace } from "./agent/coding-workspace";
 import { ProjectSessionStore } from "./agent/project-session-store";
-import { ProjectCodingWorkspaces } from "./agent/project-coding-workspaces";
-import { createProjectCodingBackend, type ProjectCodingResourcesPort } from "./agent/project-coding-backend";
-import { ProjectCodingExecution } from "./agent/project-coding-execution";
-import { readWslCodingTypeScriptArchive } from "./agent/wsl-coding-archive";
-import { connectWslCodingHelper, resolveWslCodingHelperPath } from "./agent/wsl-coding-transport";
-import { WslCodingCleanupError } from "./agent/wsl-coding-workspace";
-import type { WslFacts } from "./wsl/types";
-import { selectCodingStorageBase } from "./agent/coding-storage";
-import { registerProjectCodingIpc, type ProjectCodingIpc } from "./project-coding-ipc";
-import { registerCodingDraftIpc, type CodingDraftIpc } from "./coding-draft-ipc";
-import { CodingDraftStore } from "./agent/coding-draft-store";
-import { ImportedCodingDraftContexts } from "./agent/coding-draft-context";
 import { memoryRefusal } from "./memory/guard";
 import { correctMemoryRequest } from "./memory/correction";
-import { expandedBubble, expandedSuggest, keysLanding, questionAloud, readKeyWords, readTimeOf } from "./agent/presenter";
+import { expandedBubble, expandedSuggest, keysLanding, plainText, questionAloud, readKeyWords, readTimeOf } from "./agent/presenter";
 import { electronClipboard } from "./agent/clipboard";
 import { locateRuntime } from "./agent/runtime";
 import { GrantKeeper, TokenStore, connectFirstAccepted, resolveToken, startDeviceFlow, pollDeviceGrant, type ResolvedToken, type SaveResult } from "./agent/auth";
@@ -109,7 +95,7 @@ import { PersonalVoice } from "./personal/service";
 import { wordsStore } from "./personal/words-store";
 import { HEAR_SAMPLE, speakSettings, speaksAloud, speechSilenced } from "../shared/speech";
 import { LOCKED_ASK, LockController, ScreenLock, holdNotice, lockAwareInput, lockedOutHands, logindLock } from "./screen-lock";
-import { readAgentState, within } from "./agent/conductor";
+import { readAgentState } from "./agent/conductor";
 import { loadPlatform, switchArgs } from "./platform";
 import { helperStatusOfError, primaryScaledUnion, toHelperStatus } from "./platform/compose";
 import type { HelperStatus, Input, OwnWindowHandle, SidecarContext, WindowSystem } from "./platform/types";
@@ -137,7 +123,6 @@ import type { OneShot } from "./memory/learn";
 import { memoryActionOpens } from "./memory/questions";
 import { BetterRecall } from "./memory/better-recall";
 import { CONSENT_VERSION, FEATURE_CONSENT_VERSION } from "../shared/consent";
-import { wslCodingUserPreparationAllowed } from "./agent/wsl-coding-user-preparation";
 import { installKind, releasePage, UpdateChecker, updateNotice } from "./updates";
 import { ExtensionsService } from "./extensions/service";
 import { registerExtensionsIpc } from "./extensions-ipc";
@@ -148,6 +133,12 @@ import { VaultService, registerVaultHomeIpc } from "./vault/service";
 import { VaultRedactor } from "./vault/redact";
 import { VAULT_IPC } from "../shared/vault";
 import { registerApprovalsIpc } from "./approvals-ipc";
+import { chatPolicy } from "./code/policy";
+import { codeForgetFailedText, keptBranchesText } from "./code/forget";
+import { CodeRuntime } from "./code/runtime";
+import { CodeHub } from "./code/hub";
+import { CodeWindows, registerCodeIpc } from "./code/ipc";
+import { emberPathsOf } from "./targets/runtime";
 import { registerFirstRunIpc } from "./first-run";
 import { firstRunAllowsVoice } from "../shared/first-run";
 import { EXTENSIONS_SEAL_FILE, ExtensionSeal } from "./extensions/seal";
@@ -155,14 +146,19 @@ import { PROVIDER_SEAL_FILE, ProviderRecord, ProviderSeal, type ProviderRecordDe
 import { PROVIDER_KEY_FILE, ProviderKeyStore, activeProvider, userProviderInForce, checkAgain, createProviderService, ownProviderAuth, providerSummary, providerWaitingHost, redactingLogger, type ActiveProvider, type FetchLike } from "./provider";
 import { PROVIDER_IPC } from "../shared/ipc";
 import { APPROVALS_IPC, modeCardVersion, modeRank } from "../shared/approvals";
-import { recentLimit } from "../shared/ipc";
+import { recentLimit, voiceHoldsLive, type VoiceStatus } from "../shared/ipc";
+import { CODE_IPC, type CodeShowPlace } from "../shared/code";
 import { endpointHost } from "../shared/provider";
 import { demoExtensionsApi, demoVariant } from "./extensions-demo";
 import type { ExtensionsApi } from "../shared/extensions";
 import { RoutineBook, countStoredRoutines, routinesFile } from "./agent/routines";
 import { reminderNotification, type Reminder } from "./agent/reminders";
 import { ReminderChangeSchema } from "../shared/reminders";
-import { dockMenuItems, jumpListTasks, startView, wantsAsk } from "./launcher";
+import { dockMenuItems, jumpListTasks, startView, wantsAsk, wantsSettings } from "./launcher";
+import { companionParts, startOpens } from "./companion";
+import { codeCloseOutcome, codeCloseQuestion } from "./close-code";
+import { companionCode } from "./agent/coding-tools";
+import { announcementLine } from "./code/companion";
 import { pushLater } from "./push-later";
 import { askpassInEmber, isAskpassRun } from "../askpass/in-ember";
 
@@ -227,8 +223,10 @@ app.setPath("userData", process.env.EMBER_USER_DATA ?? sys.paths.userData(app.ge
 // Windows toasts need the app's AppUserModelId, set before ready.
 if (sys.lifecycle.appUserModelId) app.setAppUserModelId(sys.lifecycle.appUserModelId);
 const userData = app.getPath("userData");
-// One immutable logical/canonical selection feeds allocation and all local desktop self-protection gates.
-const codingStorage = selectCodingStorageBase();
+// The coding runtime's state, beside the data folder so a session's sandbox can reach its own (docs/CODING-APP.md §3).
+const codeState = sys.paths.codeState(userData, app.getPath("appData"), app.getPath("home"));
+// Ember's own folders outside the data folder, which every self-protection gate counts as its data.
+const emberOwnPaths: readonly string[] = Object.freeze(path.isAbsolute(codeState) ? [codeState] : []);
 // Private: settings, logs and the audit trail mention the user's apps and windows.
 try { fs.mkdirSync(userData, { recursive: true, mode: 0o700 }); fs.chmodSync(userData, 0o700); } catch { /* reported when used */ }
 
@@ -596,7 +594,7 @@ function start(): void {
       enrolEnded = undefined;
       forgetProject("all");
       stepAside();
-      if (greetOnClose) { greetOnClose = false; setTimeout(() => greet(), 300); }
+      if (greetOnClose) { greetOnClose = false; setTimeout(() => welcomeDone(), 300); }
     });
     home.on("closed", () => {
       cancelHomeListenOnce();
@@ -605,10 +603,10 @@ function start(): void {
       home = null;
       homeWantsLevel = false;
       stepAside();
-      if (greetOnClose) { greetOnClose = false; setTimeout(() => greet(), 300); }
+      if (greetOnClose) { greetOnClose = false; setTimeout(() => welcomeDone(), 300); }
     });
   };
-  /** Ember greets once settings closes (first run while Copilot isn't connected yet). */
+  /** First run is done once settings closes (it stayed at a setup row): Ember greets and the coding window opens then. */
   let greetOnClose = false;
   /** Ember's own approval windows (made through the targets runtime's factories below), and whether a command card is up. */
   const approvals: { prompt: BrowserWindow | null; command: BrowserWindow | null; vault: BrowserWindow | null } = { prompt: null, command: null, vault: null };
@@ -631,13 +629,15 @@ function start(): void {
   };
   const homeOpen = () => !!home && !home.isDestroyed() && home.isVisible() && !home.isMinimized();
 
-  // Started again: settings from the keyboard, or the ask box when a launcher's Ask Ember started it with --ask (D-45b),
-  // on a first start's terms: once Ember is set up, and in a desktop session it can use (else settings and their check).
+  // Started again: the coding window (the app once set up, docs/CODING-APP.md §4), settings for a launcher's Settings
+  // entry (--show-settings), before first run is done or while coding sessions are off, or the ask box when a
+  // launcher's Ask Ember started it with --ask (D-45b), on a first start's terms: once Ember is set up, and in a desktop
+  // session it can use (else settings and their check).
   app.on("second-instance", (_e, argv) => {
     const ask = wantsAsk(argv);
     log.info("instance.second", ask ? { ask } : {});
     const view = ask ? startView({ onboarded: settings.get().onboarded, showSettings: false, atLogin: false, sessionProblem: !!sessionGreeting(readEnvironment()), ask }) : "settings";
-    if (view === "ask") openAsk({ source: "launcher" }); else showHomeFromKeys();
+    if (view === "ask") openAsk({ source: "launcher" }); else if (ask || wantsSettings(argv) || !settings.get().onboarded || !showCode()) showHomeFromKeys();
   });
 
   // No page may open windows or navigate away from our bundled files.
@@ -847,6 +847,8 @@ function start(): void {
     if (at) sendToHome(IPC.focusSection, at);
   };
   const greet = () => {
+    // No companion, no hello (docs/CODING-APP.md §5): the coding window or settings is what opened.
+    if (!companionParts(settings.get()).greeting) return;
     const phase = agent?.getStatus().phase;
     const connected = phase !== "signed-out" && phase !== "error";
     // Offline at start (a retry waits for the network): Ember connects by itself, there is nothing to set up.
@@ -1404,7 +1406,6 @@ function start(): void {
   let historyStore: HistoryStore | null = null;
   /** Where tasks act besides this screen (WSL, SSH) and the commands on each (§2); made once the hands are. */
   let targets: (TargetsRuntime & TargetsRuntimeExtra) | null = null;
-  let codingDrafts: CodingDraftIpc | null = null;
   let perception: Perception | null = null;
   let voice: VoiceService | null = null;
   let availableNaturalModels = naturalVoiceChoices(sys.voice.naturalVoice && process.env.EMBER_VOICE_BACKEND !== "wasm", false);
@@ -1489,6 +1490,8 @@ function start(): void {
   /** `how.overEmber`: heard over Ember's own voice (never the user's own words for Assisted's check: host.ts UserRequest.overEmber). */
   const askEmber = async (text: string, how: { voiceUnchecked?: boolean; spoken?: boolean; manual?: true; verified?: boolean; short?: boolean; suggested?: boolean; heardId?: number; replaces?: boolean; overEmber?: boolean } = {}, read = callContext, stillCurrent?: () => boolean) => {
     if (!consented()) { showHome(); return; }
+    // With the companion off there is no conversation to ask (companion.ts): nothing is sent, settings opens.
+    if (!companionParts(settings.get()).conversation) { log.info("ask.refused", { reason: "companion_off" }); showHome(); return; }
     recentAsks = [...recentAsks, { text, ...(how.voiceUnchecked ? { voiceUnchecked: true } : {}), ...(how.suggested ? { suggested: true } : {}) }].slice(-4);
     // What the user might say next is worked out again once this is answered (app/main/personal/predict.ts).
     personalRef?.asked(text, { unchecked: how.voiceUnchecked, suggested: how.suggested });
@@ -1519,6 +1522,8 @@ function start(): void {
     // Every opening says where it came from (an ask box that opened by itself would show up here), once the box is up
     // where it opens: a line written first would hold up the keyboard (review #78).
     if (!consented()) { log.info("ask.open", { source }); showHome(); return; }
+    // With the companion off there is no ask box (companion.ts): settings opens, which says how to turn it on.
+    if (!companionParts(settings.get()).ask) { log.info("ask.open", { source, companion: false }); showHome(); return; }
     // Already open: the user is typing in it. Looking again would only find the ask box itself.
     if (askWindow.visible) { log.info("ask.open", { source }); askWindow.focus(); return; }
     // From the hotkey, letters typed before the box has the keyboard would go to the user's app: Ember holds the
@@ -1575,6 +1580,97 @@ function start(): void {
   let learningRef: MemoryLearning | null = null;
   let betterRecallRef: BetterRecall | null = null;
   let vaultRef: VaultService | null = null;
+  let codeRef: CodeHub | null = null;
+  /** The coding windows (app/main/code/ipc.ts): the window's creator registers its webContents; until then every sender is refused. */
+  const codeWindows = new CodeWindows(isTrustedSender);
+  // The coding window (docs/CODING-APP.md §4): opened only while coding sessions are on, and registered with the hub's
+  // channels for as long as it is open. False when they are off or the window couldn't open: the caller shows Home.
+  const showCode = (): boolean => settings.get().code.enabled && !!openCode();
+  /**
+   * Opens (or brings forward) the coding window, and watches its closing once (close-code.ts): with the companion off it
+   * is the app, so on Linux and Windows closing it quits Ember, after asking once, in place, while a session works.
+   */
+  const codeWatched = new WeakSet<BrowserWindow>();
+  let codeClosing = false;
+  const openCode = (): BrowserWindow | null => {
+    const win = openCodeWindow(platform.os, { register: registerCode });
+    if (!win || codeWatched.has(win)) return win;
+    codeWatched.add(win);
+    win.on("close", e => {
+      if (quitting || sessionEnding || codeClosing) return;
+      const outcome = codeCloseOutcome({ companion: companionParts(settings.get()).overlay, quitsWithLastWindow: sys.lifecycle.quitsWithLastWindow,
+        settingsShown: homeOpen(), working: codeRef?.working() ?? 0 });
+      if (outcome === "close") return;
+      if (outcome === "quit") { setImmediate(() => app.quit()); return; }
+      e.preventDefault();
+      const q = codeCloseQuestion(codeRef?.working() ?? 1);
+      void dialog.showMessageBox(win, { type: "question", buttons: q.buttons, defaultId: 0, cancelId: 0, title: q.title, message: q.message, detail: q.detail })
+        .then(({ response }) => {
+          if (response === 1) { app.quit(); return; }
+          // Kept working: the window goes, Ember and its sessions stay (a start by hand opens the window again).
+          codeClosing = true;
+          try { if (!win.isDestroyed()) win.close(); } finally { codeClosing = false; }
+        }, err => log.warn("code.close_question_failed", { err }));
+    });
+    return win;
+  };
+  /** First run just finished: Ember greets (with the companion on) and the coding window, the app, opens. */
+  const welcomeDone = () => { greet(); showCode(); };
+  /**
+   * A coding session's request opened (CodeHub's `request` emit): with the companion on, Ember says so in the bubble
+   * and, where replies are spoken, aloud, in its own words from the request's kind and the project's name
+   * (code/companion.ts announcementLine: never a command, a path or a file's words), with "Open it" showing the session.
+   * It is no question of Ember's: nothing here answers the request, and a bare spoken yes can't, since spoken answers go
+   * only to a question the Confirmer put up (voice-answer.ts). The session's request is answered in the coding window, or
+   * by the companion only when the person's own words that turn ask it to (code/hub.ts, approve-once at most). Never
+   * over a question of Ember's own.
+   */
+  const announceCodingRequest = (payload: unknown) => {
+    if (!payload || typeof payload !== "object" || "resolved" in payload) return;
+    const r = payload as { sessionId?: unknown; kind?: unknown; data?: unknown };
+    if (typeof r.sessionId !== "string" || typeof r.kind !== "string") return;
+    if (!companionParts(settings.get()).codingAnnouncements || !consented() || confirmer?.waiting) return;
+    const line = announcementLine({ kind: r.kind as Parameters<typeof announcementLine>[0]["kind"], data: r.data }, codeRef?.projectNameOf(r.sessionId) ?? "");
+    const bubble = { ...IDLE_BUBBLE, visible: true, mood: "attention" as const, title: "A coding session needs you", thought: line, actions: [{ id: `ui:code-show:${r.sessionId}`, label: "Open it" }] };
+    setState({ emotion: "neutral", talking: false, bubble });
+    hideIfStill(bubble, 15_000);
+    if (maySpeak()) voice?.speak(line);
+    log.info("code.request_announced", { kind: r.kind });
+  };
+  /**
+   * A dangerous act the companion did in the coding app on the person's explicit request (code/hub.ts `companionDid`):
+   * said in the bubble and, where replies are spoken, aloud, in Ember's own words from the act. Never over a question.
+   */
+  const announceCompanionAct = (line: string) => {
+    if (!companionParts(settings.get()).codingAnnouncements || !consented() || confirmer?.waiting) return;
+    const bubble = { ...IDLE_BUBBLE, visible: true, mood: "attention" as const, title: "Done in the coding window", thought: line, actions: [] };
+    setState({ emotion: "neutral", talking: false, bubble });
+    hideIfStill(bubble, 15_000);
+    if (maySpeak()) voice?.speak(plainText(line));
+    log.info("code.companion_announced");
+  };
+  /** The coding window brought forward on session `id` (the companion's show_coding_session, an announcement's Open), or a place in it. */
+  const showCodeSession = (id: string, place?: Omit<CodeShowPlace, "sessionId">): boolean => {
+    const win = settings.get().code.enabled ? openCode() : null;
+    if (!win) return false;
+    const tell = () => { if (!win.isDestroyed()) win.webContents.send(CODE_IPC.show, place && (place.tab || place.customise) ? { ...(id ? { sessionId: id } : {}), ...place } : id); };
+    if (win.webContents.isLoading()) win.webContents.once("did-finish-load", tell); else tell();
+    return true;
+  };
+  /** Whether the microphone is open for a request, as Home's live regions hold for it (codeMicHeld), last sent. */
+  let codeMic = false;
+  // A coding window's webContents: registered with the hub's channels, told where the microphone stands as it loads,
+  // and on closing let go of everything it watched.
+  const registerCode = (contents: BrowserWindow["webContents"]): (() => void) => {
+    const off = codeWindows.register(contents);
+    contents.on("did-finish-load", () => { if (!contents.isDestroyed()) contents.send(CODE_IPC.micHeld, codeMic); });
+    return () => { off(); codeRef?.windowGone(String(contents.id)); };
+  };
+  /** Tells the coding windows whether the microphone is open for a request, from a voice status, when that changes. */
+  const tellCodeMic = (v: Pick<VoiceStatus, "state" | "listenOnce" | "match">): void => {
+    const held = voiceHoldsLive(v);
+    if (held !== codeMic) { codeMic = held; codeWindows.send(CODE_IPC.micHeld, held); }
+  };
   const killSwitch = new KillSwitch(() => [
     { name: "borrow", stop: () => borrowRef?.stop() },
     { name: "speech", stop: () => voice?.hush() },
@@ -1584,11 +1680,12 @@ function start(): void {
     // Every command stops, on every target, and every remote is told to stop (at once, whatever the network does).
     { name: "targets", stop: () => targets?.stopAll() },
     { name: "project", stop: () => projectJob?.abort() },
-    { name: "coding-drafts", stop: () => codingDrafts?.invalidate() },
     // Every extension call is refused from now on, its questions dropped, and every extension server ended.
     { name: "extensions", stop: () => extensionsRef?.stopPart().stop() },
     // The vault's Secure Form closes, and nothing more is asked in it.
     { name: "vault", stop: () => vaultRef?.stopPart().stop() },
+    // Every coding session's turn ends, its background agents are cancelled and its waiting requests refused.
+    { name: "code", stop: () => codeRef?.stopAll() },
     // The user's take-over of the desk ends too (its keys are released).
     { name: "desk", stop: () => deskViewRef?.handBack() },
     { name: "motion", stop: () => { overlay?.setBorrowing(false); deskViewRef?.setDriving(false); showState({ focus: null, gesture: null }); } },
@@ -1728,6 +1825,7 @@ function start(): void {
     askWindow.setListenOnce(ask);
     // A reloaded Home reads the current status when it starts.
     if (home && !home.isDestroyed() && !home.webContents.isCrashed()) sendToHome(IPC.voiceStatus, voiceStatus(voiceDetail));
+    tellCodeMic(voiceStatus(voiceDetail));
   };
   const requestListenOnce = (source: "ask" | "home", on: boolean): ListenOnceStatus => {
     if (!on) {
@@ -1883,7 +1981,7 @@ function start(): void {
   // Extensions (app/main/extensions/, docs/DEVELOPING.md "Extensions"): plugins' MCP tools, used only while the user has
   // them on and agreed, and the organisation allows them. Home's Extensions section calls this (ExtensionsApi).
   const extensions = new ExtensionsService({
-    dir: path.join(userData, "extensions"), copilotHome: path.join(userData, "copilot"), emberPaths: codingStorage.protectedPaths,
+    dir: path.join(userData, "extensions"), copilotHome: path.join(userData, "copilot"), emberPaths: emberOwnPaths,
     settings, admin: () => policy, client: () => agent?.copilotClient ?? null, confirmer: () => confirmer, audit: () => audit,
     // Autopilot: a call the gate would ask about is said in the conversation's bubble instead (never unsaid: it asks).
     autopilot: () => approvalsNow().autopilot, announce: words => agent?.announceUnasked(words) ?? false,
@@ -2283,8 +2381,6 @@ function start(): void {
   };
   let tokens: TokenStore | null = null;
   let currentToken: string | null = null;
-  // Installed after the project coding resources exist; provider notifications can arrive during startup.
-  let codingContextChanged: () => void = () => undefined;
   // The user's own model provider (app/main/provider.ts): its API key is sealed in provider-key.bin, apart from the
   // settings, for the host it was entered for, and held by the service in memory only for the runtime's provider config.
   // Never logged (the agent's log is redacted), audited, shown or passed on. The keyring is asked only once the user's
@@ -2296,7 +2392,7 @@ function start(): void {
   const providerRecord = new ProviderRecord({ settings: settings as unknown as ProviderRecordDeps["settings"], log: log.child("provider"),
     inForce: () => { const p = userProviderInForce(settings.get(), admin); return p ? endpointHost(p.baseUrl) : null; },
     seal: new ProviderSeal(path.join(userData, PROVIDER_SEAL_FILE), safeStorage, { asyncKeyring: platform.os === "darwin" }),
-    heldChanged: () => { void agent?.providerChanged(); codingContextChanged(); sendToHome(PROVIDER_IPC.changed, null); },
+    heldChanged: () => { void agent?.providerChanged(); sendToHome(PROVIDER_IPC.changed, null); },
     // A seal not kept, or a yes this start withdrew: Home says why (reliability-r11-1).
     notesChanged: () => sendToHome(PROVIDER_IPC.changed, null) });
   const providers = createProviderService({
@@ -2305,7 +2401,7 @@ function start(): void {
     // Electron's fetch follows the system's proxy, as the runtime does.
     fetch: (url, init) => net.fetch(url, init) as unknown as ReturnType<FetchLike>,
     log: log.child("provider"),
-    changed: () => { void agent?.providerChanged(); codingContextChanged(); sendToHome(PROVIDER_IPC.changed, null); },
+    changed: () => { void agent?.providerChanged(); sendToHome(PROVIDER_IPC.changed, null); },
   });
   // The vault (app/main/vault/, owner decision of 2026-11-12): logins, cards and contact details, each sealed in
   // vault.json apart from the settings and bound to one app or site. Its values come in once, from the Secure Form's
@@ -2366,170 +2462,10 @@ function start(): void {
   let signInAbort: AbortController | null = null;
   const broadcast = (channel: string, value: unknown) => {
     for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, value);
+    // The coding window holds its live regions as Home does, told only whether the microphone is open, as it changes.
+    if (channel === IPC.voiceStatus && value && typeof value === "object") tellCodeMic(value as VoiceStatus);
   };
-  // Coding gets a separate, explicitly agreed workspace: the older selected-files project grant is not one.
-  const codingStore = new CodingWorkspaceStore(userData, safeStorage, platform.os === "darwin");
   const projectSessionStore = new ProjectSessionStore(userData, safeStorage, platform.os === "darwin");
-  let codingFolder: CodingWorkspace | null = null;
-  let codingScope: string | null = null;
-  let codingLoadedScope: string | null = null;
-  let codingBranchName: string | null = null;
-  let codingError: string | undefined;
-  let codingRunning = false;
-  let codingPicking = false;
-  let codingEpoch = 0;
-  let codingLoading: Promise<void> | null = null;
-  let codingLoadingScope: string | null = null;
-  const codingCurrent = (): CodingWorkspace | null => codingScope && codingScope === agent?.projectWorkspaceScope() && codingFolder?.current() ? codingFolder : null;
-  const codingState = (): CodingWorkspaceState => ({ folder: codingCurrent()?.path ?? null, branch: codingCurrent() ? codingBranchName : null, running: codingRunning, available: codingAvailable(), ...((codingError ?? (!codingAvailable() ? CODING_UNAVAILABLE : undefined)) ? { error: codingError ?? CODING_UNAVAILABLE } : {}) });
-  const codingChanged = () => broadcast(IPC.codingStateChanged, codingState());
-  const restoreCoding = async (): Promise<void> => {
-    const scope = agent?.projectWorkspaceScope() ?? null;
-    if (!scope || codingLoadedScope === scope) return;
-    if (codingLoading) { await codingLoading; if (scope === codingLoadedScope || agent?.projectWorkspaceScope() !== scope) return; }
-    const epoch = ++codingEpoch;
-    codingFolder = null; codingScope = null; codingBranchName = null; codingError = undefined;
-    const load = (async () => {
-      try {
-        const folder = await codingStore.load(scope);
-        const branch = folder ? await codingBranch(folder) : null;
-        if (epoch !== codingEpoch || agent?.projectWorkspaceScope() !== scope) return;
-        codingFolder = folder; codingScope = scope; codingBranchName = branch; codingLoadedScope = scope;
-      } catch {
-        if (epoch !== codingEpoch || agent?.projectWorkspaceScope() !== scope) return;
-        codingError = "Couldn't open your saved coding workspace. Check the folder and system keyring, then choose it again.";
-      }
-      codingChanged();
-    })();
-    codingLoading = load;
-    codingLoadingScope = scope;
-    try { await load; } finally { if (codingLoading === load) { codingLoading = null; codingLoadingScope = null; } }
-  };
-  const forgetCoding = async (scope: string | null = codingScope ?? codingLoadedScope ?? codingLoadingScope): Promise<void> => {
-    agent?.codingWorkspaceChanged();
-    codingEpoch++; codingFolder = null; codingScope = null; codingLoadedScope = null; codingBranchName = null; codingError = undefined;
-    codingChanged();
-    if (scope) await codingStore.forget(scope);
-  };
-  const forgetCurrentCoding = () => forgetCoding(codingScope ?? codingLoadedScope ?? codingLoadingScope ?? agent?.projectWorkspaceScope() ?? null);
-  // Folder capabilities and unexported reviews belong to this connection only. The selected project is captured by
-  // the Host when the user asks; the model never chooses a filesystem root or an export destination.
-  const projectCodingFolders = new ProjectCodingWorkspaces({
-    currentOwner: () => agent?.projectWorkspaceScope() ?? null,
-    projectExists: id => agent?.projectSessionsState().projects.some(project => project.id === id) === true,
-  });
-  let projectCoding: ProjectCodingIpc | null = null;
-  let codingResources: ProjectCodingResourcesPort | null = null;
-  const importedDraftContexts = new ImportedCodingDraftContexts();
-  let codingCleanupPending = 0;
-  let codingCleanupFailed = false;
-  const codingCleanupReceipts = new Set<CodingCleanupReceipt>();
-  const codingCleanupReceiptsByHost = new WeakMap<AgentHost, Set<CodingCleanupReceipt>>();
-  let codingCleanupAttempt = 0;
-  const projectCodingChanged = () => tasksShown();
-  let codingWslFacts: WslFacts | null = null;
-  const codingExecution = platform.os === "win32" ? new ProjectCodingExecution({
-    owner: () => agent?.projectWorkspaceScope() ?? null,
-    projectExists: id => agent?.projectSessionsState().projects.some(project => project.id === id) === true,
-    facts: () => codingWslFacts,
-    commands: id => { const selected = targets?.agent.handsFor(id); return selected?.ok ? selected.hands.commands : null; },
-    userPreparationAllowed: id => wslCodingUserPreparationAllowed(admin, settings.get(), id),
-    prepareDefaultUser: async ({ distro, wslExe, current }) => {
-      const owner = targets, wsl = owner?.wsl, id = `wsl:${distro.name}` as const;
-      const allowed = () => {
-        return current() && targets === owner && !!wsl && codingWslFacts?.wslExe === wslExe && wslCodingUserPreparationAllowed(admin, settings.get(), id);
-      };
-      if (!allowed() || !wsl) return;
-      await wsl.defaultUid(distro.name);
-      if (!allowed()) throw new Error("The project or WSL settings changed. Choose the environment again.");
-    },
-    policy: () => ({ wsl: settings.get().targets.wsl, commands: settings.get().commands, consent: settings.get().consent,
-      approvals: settings.get().approvals, features: policy.features, commandPolicy: policy.commands }),
-    open: async (distro, wslExe, current) => {
-      const missing = () => new Error("The installed WSL coding helper or offline tools are unavailable. Reinstall Ember.");
-      const scriptWindowsPath = path.join(__dirname, "wsl-coding.cjs"), jobHost = { execPath: process.execPath, script: path.join(__dirname, "job-host.cjs") };
-      const archivePath = app.isPackaged ? path.join(process.resourcesPath, "wsl-coding", "typescript-5.9.3.tgz")
-        : path.resolve(__dirname, "..", "wsl-coding-tools", "typescript-5.9.3.tgz");
-      let archive: Buffer | undefined;
-      try {
-        if (!current()) throw missing();
-        const st = fs.lstatSync(scriptWindowsPath); if (!st.isFile() || st.isSymbolicLink() || st.nlink !== 1 || st.size < 1 || st.size > 8 * 1024 * 1024) throw missing();
-        archive = readWslCodingTypeScriptArchive(archivePath);
-        if (!current()) throw missing();
-        const scriptLinuxPath = await resolveWslCodingHelperPath({ wslExe, distro, scriptWindowsPath, jobHost, env: process.env, current });
-        if (!current()) throw missing();
-        const connection = await connectWslCodingHelper({ wslExe, distro, scriptLinuxPath, jobHost, env: process.env, current });
-        const typescriptArchive = archive; archive = undefined; return { connection, typescriptArchive };
-      } catch (error) { if (error instanceof WslCodingCleanupError) throw error; throw missing(); }
-      finally { archive?.fill(0); }
-    },
-  }) : null;
-  // A settings change retires captured authority immediately, including change-and-restore.
-  settings.onChange(() => codingExecution?.refresh());
-  const codingBackend = createProjectCodingBackend({
-    userData, folders: projectCodingFolders, storage: codingStorage,
-    protectedPaths: [userData, app.getAppPath(), process.resourcesPath],
-    currentOwner: () => agent?.projectWorkspaceScope() ?? null,
-    projectExists: id => agent?.projectSessionsState().projects.some(project => project.id === id) === true,
-    env: process.env, execPath: process.execPath, resourcesPath: process.resourcesPath, isElectron: true, changed: projectCodingChanged,
-  }, { capture: projectId => codingExecution?.capture(projectId) });
-  const codingResourcesReady = codingBackend.ready.then(resources => { codingResources = resources; projectCodingChanged(); return resources; });
-  // Keep initialization errors private; availability describes the failure without exposing storage paths.
-  void codingResourcesReady.catch(() => { codingCleanupFailed = true; projectCodingChanged(); });
-  const scopedCodingAvailability = (projectId?: string | null) => {
-    if (vaultRedactor.active) return { available: false, message: "Coding is unavailable after a vault fill until Ember restarts." };
-    if (codingCleanupPending || codingCleanupFailed) return { available: false, message: "Coding cleanup could not finish yet. Forget everything tries again before new coding work." };
-    const selectedProject = projectId === undefined ? agent?.projectSessionsState().selectedProjectId ?? null : projectId;
-    const target = codingExecution?.selected(selectedProject) ?? "local";
-    const base = codingResources?.availability(target !== "local" || settings.get().commands.local?.on !== true ? "files-only" : "commands")
-      ?? { available: false, message: "Checking the isolated coding tools on this computer." };
-    if (!base.available || target === "local" || !selectedProject) return base;
-    const execution = codingExecution!.state(selectedProject), choice = execution.choices.find(value => value.id === target);
-    return { ...base, available: choice?.ready === true, message: choice?.message ?? execution.message };
-  };
-  const resetProjectCoding = (eraseDrafts = false): Promise<void> => {
-    const attempt = ++codingCleanupAttempt;
-    const host = agent;
-    codingExecution?.reset();
-    importedDraftContexts.clear();
-    const draftsCleanup = (() => { try { return eraseDrafts ? codingDrafts?.forgetAll() ?? Promise.resolve() : codingDrafts?.invalidate() ?? Promise.resolve(); } catch (error) { return Promise.reject(error); } })();
-    const failed = () => Promise.reject(new Error("Ember couldn't finish clearing its private coding work. Try Forget everything again."));
-    if (host) {
-      // Capture fresh Stop authority before releasing the earlier witness for this same retirement tracker.
-      try {
-        const receipt = host.codingCleanupReceipt(), previous = codingCleanupReceiptsByHost.get(host);
-        codingCleanupReceipts.add(receipt); codingCleanupReceiptsByHost.set(host, new Set([receipt]));
-        for (const prior of previous ?? []) codingCleanupReceipts.delete(prior);
-      } catch {
-        const receipt = unconfirmedCodingCleanupReceipt(), previous = codingCleanupReceiptsByHost.get(host) ?? new Set();
-        codingCleanupReceipts.add(receipt); previous.add(receipt); codingCleanupReceiptsByHost.set(host, previous);
-      }
-    }
-    // Old connections retain only boolean disposal witnesses, never their Host, conversations, or tool contents.
-    const controllerCleanup = [...codingCleanupReceipts].map(receipt => {
-      try { return receipt.wait().then(() => { codingCleanupReceipts.delete(receipt); }); } catch { return failed(); }
-    });
-    codingCleanupPending++;
-    let foldersCleanup = Promise.resolve();
-    try { projectCodingFolders.ownerReset(); } catch { foldersCleanup = failed(); }
-    const ipcCleanup = (() => { try { return projectCoding?.reset() ?? Promise.resolve(); } catch { return failed(); } })();
-    const cleanup = Promise.allSettled([...controllerCleanup, foldersCleanup, ipcCleanup, draftsCleanup, codingResourcesReady.then(resources => resources.invalidate())]).then(results => {
-      if (results.some(result => result.status === "rejected") || codingCleanupReceipts.size > 0) {
-        if (attempt === codingCleanupAttempt) codingCleanupFailed = true;
-        throw new Error("Ember couldn't finish clearing its private coding work. Try Forget everything again.");
-      }
-      if (attempt === codingCleanupAttempt) codingCleanupFailed = false;
-    }).finally(() => { codingCleanupPending--; projectCodingChanged(); });
-    projectCodingChanged();
-    return cleanup;
-  };
-  let projectCodingOwner: string | null = null;
-  codingContextChanged = () => {
-    const owner = agent?.projectWorkspaceScope() ?? null;
-    if (owner === projectCodingOwner) return;
-    projectCodingOwner = owner;
-    void resetProjectCoding().catch(() => log.warn("coding.private_cleanup_incomplete"));
-  };
   // Telling the user a newer Ember is out (app/main/updates.ts): only once they turned it on and agreed to its note.
   const updates = new UpdateChecker({
     fetch: (url, init) => net.fetch(url, init), current: app.getVersion(), log: log.child("updates"),
@@ -2595,12 +2531,7 @@ function start(): void {
     const host = agent, owner = home, holder = host.projectWorkspaceScope(), erased = accountErasures;
     const current = () => agent === host && home === owner && accountErasures === erased &&
       host.projectWorkspaceScope() === holder && consented() && !screenLock?.locked;
-    const before = host.projectSessionsState();
-    const state = host.projectSessionsAction(input);
-    for (const project of before.projects) if (!state.projects.some(next => next.id === project.id)) {
-      host.codingWorkspaceChanged(project.id);
-      await projectCoding?.forgetProject(project.id);
-    }
+    host.projectSessionsAction(input);
     if (!current()) throw new Error("The project request changed. Reopen Projects to continue.");
     return host.projectSessionsState();
   }));
@@ -2617,11 +2548,11 @@ function start(): void {
     // Projects' work goes here, at once: the "signed-out" status that follows also means a provider waiting for its
     // card, which keeps it (integrations-c2-1).
     forgetProject("all");
-    const codingGone = forgetCurrentCoding().then(() => true, () => false);
-    const privateCodingGone = resetProjectCoding().then(() => true, () => false);
     // The vault goes whole with the account, at once and whatever fails below: its open form closes, a Save still
     // being sealed keeps nothing, and its file is removed.
     const vaultGone = vault.forgetAll();
+    // Every coding session stops and is let go: each was opened under the sign-in that ends here (not erased).
+    void codeRef?.accountEnded();
     // While still connected: delete this account's conversation so the next sign-in starts fresh.
     try {
       await agent?.forgetConversation();
@@ -2648,8 +2579,6 @@ function start(): void {
     }
     // Told after the rest is done: the sign-out itself held.
     if (!vaultGone) throw new Error("Ember couldn't finish deleting the vault's file on this computer. You are signed out; Forget all in Apps & privacy tries again.");
-    if (!await codingGone) throw new Error("Ember signed out, but couldn't remove its saved coding workspace on this computer.");
-    if (!await privateCodingGone) throw new Error("Ember signed out, but couldn't finish clearing its private coding work. Forget everything tries again.");
   }));
   ipcMain.handle(IPC.cancelSignIn, guard(() => { signInAbort?.abort(); progress({ state: "cancelled" }); }));
   /** The page of the sign-in under way, opened again on request (GitHub's own pages, or the GitHub CLI's download page). */
@@ -2800,63 +2729,6 @@ function start(): void {
   const projectRefusal = (busy = projectPicking || !!projectJob) => projectUnavailable({ managed: policy.features.actions === false && admin.error === undefined, busy });
   /** Project work may start: also with the settings window in view, where it is asked for. */
   const projectAvailable = () => projectContinues() && home?.isVisible() && !home.isMinimized();
-  projectCoding = registerProjectCodingIpc({
-    handle: (channel, handler) => { ipcMain.handle(channel, guard(handler)); },
-    projects: () => agent?.projectSessionsState() ?? { projects: [], selectedProjectId: null },
-    folders: projectCodingFolders,
-    results: async () => (await codingResourcesReady).results(),
-    canUse: () => projectAvailable() === true && codingCleanupPending === 0 && !codingCleanupFailed,
-    availability: scopedCodingAvailability,
-    ...(codingExecution ? { executionState: (id: string) => codingExecution.state(id), chooseExecution: (id: string, target: string) => codingExecution.choose(id, target),
-      prepareExecution: (id: string, target: string, current: () => boolean) => codingExecution.prepareSelected(id, target, current),
-      choosePublicDependencies: (id: string, enabled: boolean) => codingExecution.choosePublicDependencies(id, enabled) } : {}),
-    continueResult: (id, projectId, request) => {
-      if (!agent || projectAvailable() !== true || codingCleanupPending !== 0 || codingCleanupFailed) throw new Error("Open Projects and reconnect Ember before continuing a coding result.");
-      // This method captures the reviewed result and selected folder before its first conversation wait.
-      const context = importedDraftContexts.get(id, agent.projectWorkspaceScope(), projectId);
-      return agent.askCodingContinuation(request, id, projectId, context);
-    },
-    chooseFolder: async title => {
-      const owner = home, host = agent;
-      if (!owner || !host || projectAvailable() !== true) throw new Error("Open Projects before choosing a folder.");
-      await codingResourcesReady;
-      if (home !== owner || agent !== host || projectAvailable() !== true) throw new Error("The coding folder request changed.");
-      const selected = await dialog.showOpenDialog(owner, { title, properties: ["openDirectory"] });
-      if (home !== owner || agent !== host || projectAvailable() !== true) throw new Error("The coding folder request changed.");
-      return !selected.canceled && selected.filePaths.length === 1 ? selected.filePaths[0] : null;
-    },
-    validateFolder: async selected => {
-      if (!codingResources) throw new Error("Coding storage is still starting.");
-      return codingResources.validateSource(projectCommandFolder(selected, userData));
-    },
-    changed: projectCodingChanged,
-    resultForgotten: id => importedDraftContexts.forgetResult(id),
-    projectForgotten: id => importedDraftContexts.forgetProject(id),
-    folderChanged: id => { codingDrafts?.folderChanged(id); agent?.codingWorkspaceChanged(id); },
-  });
-  codingDrafts = registerCodingDraftIpc({
-    handle: (channel, handler) => { ipcMain.handle(channel, guard(handler)); },
-    createStore: () => new CodingDraftStore(userData, safeStorage, platform.os === "darwin"),
-    owner: () => { const library = agent?.projectLibraryScope(), holder = agent?.projectWorkspaceScope(); return library && holder ? { library, holder } : null; },
-    consented,
-    canUse: () => screenLock?.locked === false && !!home && !home.isDestroyed() && home.isVisible() && !home.isMinimized() &&
-      codingCleanupPending === 0 && !codingCleanupFailed,
-    canRetain: () => projectAvailable() === true,
-    storageAvailable: async () => {
-      try {
-        if (safeStorage.getSelectedStorageBackend?.() === "basic_text") return false;
-        return platform.os === "darwin" ? await safeStorage.isAsyncEncryptionAvailable?.() === true : safeStorage.isEncryptionAvailable();
-      } catch { return false; }
-    },
-    projects: () => agent?.projectSessionsState() ?? { projects: [], selectedProjectId: null },
-    folders: projectCodingFolders, resources: () => codingResourcesReady,
-    chooseFolder: id => projectCoding!.chooseFolder(id),
-    imported: (id, projectId, context) => {
-      const owner = agent?.projectWorkspaceScope(); if (!owner) return;
-      importedDraftContexts.put(id, owner, projectId, context);
-    },
-    changed: projectCodingChanged,
-  });
   ipcMain.handle(IPC.projectSessionsCheckpoint, guard(async (action: unknown) => {
     if (action !== "save" && action !== "open" && action !== "forget") throw new Error("Choose Save, Open or Forget saved projects.");
     const host = agent, owner = home;
@@ -2880,49 +2752,9 @@ function start(): void {
       if (!current()) throw new Error("Project checkpoint request cancelled.");
       if (!saved) return { state: host.projectSessionsState(), message: "No saved project checkpoint for this account or model provider." };
       host.projectSessionsRestore(saved, before);
-      await resetProjectCoding();
       if (!current()) throw new Error("Project checkpoint request cancelled.");
-      return { state: host.projectSessionsState(), message: "Opened the saved checkpoint. Interrupted sessions are stopped records; choose coding folders again and ask the conductor to start fresh work." };
+      return { state: host.projectSessionsState(), message: "Opened the saved checkpoint. Interrupted sessions are stopped records; ask the conductor to start fresh work." };
     } finally { if (projectJob === run) projectJob = null; }
-  }));
-  ipcMain.handle(IPC.codingState, guard(async (): Promise<CodingWorkspaceState> => {
-    await restoreCoding();
-    return codingState();
-  }));
-  ipcMain.handle(IPC.codingClearWorkspace, guard(async (): Promise<CodingWorkspaceState> => {
-    if (codingPicking || codingRunning) return { ...codingState(), error: "Stop the coding task before forgetting its workspace." };
-    try { await forgetCurrentCoding(); return codingState(); }
-    catch { return { ...codingState(), error: "Couldn't remove the saved coding workspace. Try again." }; }
-  }));
-  ipcMain.handle(IPC.codingChooseWorkspace, guard(async (): Promise<CodingWorkspaceState> => {
-    const owner = home, host = agent, scope = host?.projectWorkspaceScope() ?? null;
-    if (!codingAvailable()) return codingState();
-    if (!owner || !host || !scope || !projectAvailable() || codingPicking || codingRunning) {
-      return { ...codingState(), error: codingRunning ? "Stop the coding task before changing its workspace." : "Connect Ember and open Settings to choose a coding workspace." };
-    }
-    codingPicking = true;
-    try {
-      const selected = await dialog.showOpenDialog(owner, { title: "Choose a coding workspace", properties: ["openDirectory"] });
-      const valid = () => home === owner && agent === host && host.projectWorkspaceScope() === scope && projectAvailable() === true && !codingRunning;
-      if (!valid() || selected.canceled || selected.filePaths.length !== 1) return codingState();
-      const next = projectCommandFolder(selected.filePaths[0], userData);
-      const { response } = await dialog.showMessageBox(owner, {
-        type: "info", title: "Use this coding workspace?", message: `Let Ember work from ${next.path}?`,
-        detail: "The connected model may receive file contents and command output, including sensitive information. Copilot can read and change files and run commands for your requests; commands may access other folders and the network. Ember follows your approval mode. This is separate from the selected-file project feature. The choice is kept encrypted for this account or provider.",
-        buttons: ["Not now", "Use workspace"], defaultId: 0, cancelId: 0, noLink: true,
-      });
-      if (response !== 1 || !valid() || !next.current()) return codingState();
-      const epoch = ++codingEpoch;
-      await codingStore.save(scope, next, () => epoch === codingEpoch && valid());
-      const branch = await codingBranch(next);
-      if (epoch !== codingEpoch || !valid() || !next.current()) return codingState();
-      host.codingWorkspaceChanged();
-      codingFolder = next; codingScope = scope; codingLoadedScope = scope; codingBranchName = branch; codingError = undefined;
-      codingChanged();
-      return codingState();
-    } catch (err) {
-      return { ...codingState(), error: err instanceof ProjectInputError ? err.message : "Couldn't keep that workspace. Check the folder and system keyring and try again." };
-    } finally { codingPicking = false; }
   }));
   /**
    * Work on what Projects keeps here (export, a file's Remove, applying the reviewed patch) sends nothing, so it needs no
@@ -3250,8 +3082,9 @@ function start(): void {
     projectJob?.abort();
     agent?.forgetProjectSessions();
     const projectsGone = projectSessionStore.forgetAll(() => true).then(() => true, () => false);
-    const codingGone = forgetCurrentCoding().then(() => true, () => false);
-    const privateCodingGone = resetProjectCoding(true).then(() => true, () => false);
+    // Every coding session stops and is erased: the runtime's sessions and their files, the worktrees Ember made (a
+    // branch with commits of its own is kept) and the list of projects and sessions (code/forget.ts). Never rejects.
+    const codeGone = codeRef ? codeRef.forgetAll() : Promise.resolve({ failed: [], keptBranches: 0 });
     learning.forgetAll();
     // What was asked this session is about the person too: no suggestion comes from it afterwards (memory-r9-2).
     forgetSessionWords();
@@ -3266,9 +3099,12 @@ function start(): void {
     // Told after the rest is done (Home shows a sentence that starts like this as it is).
     if (!savedGone) throw new Error("Ember couldn't finish deleting the saved conversation on this computer. Try Forget again.");
     if (!vaultGone) throw new Error("Ember couldn't finish deleting the vault's file on this computer. Try Forget again.");
-    if (!await codingGone) throw new Error("Ember couldn't finish deleting the saved coding workspace on this computer. Try Forget again.");
-    if (!await privateCodingGone) throw new Error("Ember couldn't finish clearing its private coding work. Try Forget again.");
     if (!await projectsGone) throw new Error("Ember couldn't finish deleting saved projects on this computer. Try Forget again.");
+    const code = await codeGone;
+    const codeFailed = codeForgetFailedText(code.failed);
+    if (codeFailed) throw new Error(codeFailed);
+    // A branch with work of its own was kept: Home says so, after the rest went.
+    return keptBranchesText(code.keptBranches) ?? undefined;
   }));
   // "Tell Ember about you": checked whole (IntroSchema, every string bounded) and kept only while memory is in force.
   ipcMain.handle(IPC.memoryIntroduce, guard((answers: unknown) => learning.introduceAnswers(answers)));
@@ -3391,7 +3227,7 @@ function start(): void {
   });
   // Any settings change may move the endpoint in force (the switch, its address, its models, its card): the host
   // reconnects when nothing would be cut off, else as soon as the turn and the tasks under way are done.
-  settings.onChange(() => { providers.settingsChanged(); void agent?.providerChanged(); codingContextChanged(); });
+  settings.onChange(() => { providers.settingsChanged(); void agent?.providerChanged(); });
   registerExtensionsIpc(ipcMain, event => {
     const url = event.senderFrame?.url ?? "";
     return isTrustedSender(url) && !!home && !home.isDestroyed() && event.sender === home.webContents;
@@ -3512,6 +3348,9 @@ function start(): void {
     if (id === "ui:close") { closeExpanded(); return; }
     // The administrator's policy changed while Ember ran: a restart reads it whole (run from an AppImage, the AppImage).
     if (id === "ui:restart" && admin.held) { restartForPolicy(); return; }
+    // "Open it" on Ember's word of a coding session's request: the coding window on that session, where only the user
+    // answers it (never here, never by voice).
+    if (id.startsWith("ui:code-show:")) { showCodeSession(id.slice("ui:code-show:".length)); hideIfStill(lastState.bubble, 0); return; }
     // The targets runtime's own: a target picked, an offer, a connection, a panel to show, an announced command's Stop.
     if (targets?.bubbleAction(id)) return;
     if (task) {
@@ -3568,9 +3407,10 @@ function start(): void {
   };
   settings.onChange(s => {
     if (s.onboarded && !wasOnboarded) {
-      // Setup finished: get out of the way so the user sees Ember say hello. If Copilot isn't connected, the window
-      // stays and shows how to connect (asking would only say "not connected"); if a setup row holds Ember back (a
-      // permission, screen reading), it stays at the setup check (review #95).
+      // Setup finished: get out of the way so the user sees Ember say hello and the coding window, the app, opens. If
+      // Copilot isn't connected, the window stays and shows how to connect (asking would only say "not connected"); if
+      // a setup row holds Ember back (a permission, screen reading), it stays at the setup check (review #95), and the
+      // rest follows once it closes.
       void settledPhase().then(phase => {
         const where = settingsSection(phase, setupRows());
         if (where) {
@@ -3584,7 +3424,7 @@ function start(): void {
           home.close();
           return;
         }
-        greet();
+        welcomeDone();
       });
     }
     // The handle's word follows: "Finish setting up" until first run is done, the agent's own after (first-run-8).
@@ -3601,12 +3441,6 @@ function start(): void {
   const endSession = (source: string) => {
     if (sessionEnding) return;
     sessionEnding = true;
-    // A shutdown may skip will-quit and cannot await it. Revoke admission and initiate real process-tree stops now;
-    // close retains any private data whose stopped/cleanup witness cannot finish before the OS ends the process.
-    agent?.codingWorkspaceChanged();
-    projectCodingFolders.ownerReset();
-    const codingClose = Promise.all([codingDrafts?.close(), codingResources ? codingResources.close() : codingResourcesReady.then(resources => resources.close())]);
-    void codingClose.catch(() => log.warn("coding.private_cleanup_incomplete"));
     log.info("app.session_end", { source });
     endThisRun("session-end");
     try { settings.flush(); } catch (err) { log.warn("settings.not_saved", { err }); }
@@ -3645,11 +3479,7 @@ function start(): void {
     const clip = emberXid && clipboardBridge
       ? clipboardBridge.handOff(emberXid).then(result => log.info("clipboard.handoff", { result }), err => log.warn("clipboard.handoff_failed", { err }))
       : Promise.resolve();
-    const codingClose = Promise.all([codingDrafts?.close(), codingResources ? codingResources.close() : codingResourcesReady.then(resources => resources.close())]);
-    const coding = within(codingClose, 3000).then(result => {
-      if (result === "timeout") log.warn("coding.private_cleanup_incomplete");
-    }, () => log.warn("coding.private_cleanup_incomplete"));
-    void Promise.all([brain, clip, coding]).finally(() => app.exit(0));
+    void Promise.all([brain, clip]).finally(() => app.exit(0));
   });
   // The display went away under Ember (a GNOME on Xorg logout ends the X server): the session is ending, not Ember
   // crashing, so this run's marker goes and the next login says nothing (reliability-performance-r1). Either Chromium
@@ -3690,8 +3520,10 @@ function start(): void {
     askWindow.setOpaque(!compositing);
     // Made now (hidden), so the ask shortcut opens it at once: a box still loading took the first letters typed. Agreed
     // to later (the first run), it is made then (review #78).
-    if (consented()) askWindow.prepare();
-    settings.onChange(() => { if (consented()) askWindow.prepare(); askOffersChanged(); });
+    // Only with the companion on (companion.ts): off, there is no ask box to open.
+    const askable = () => consented() && companionParts(settings.get()).ask;
+    if (askable()) askWindow.prepare();
+    settings.onChange(() => { if (askable()) askWindow.prepare(); else askWindow.hide(); askOffersChanged(); });
     // Where the pointer is, in global DIP, and the buttons held: from the window system (X11's XQueryPointer reports
     // physical pixels; Electron's position can be stale there), else Electron's.
     const cursor = () => {
@@ -3734,9 +3566,30 @@ function start(): void {
       old?.destroy();
       deskViewRef?.handleMoved();
     };
-    if (compositing) makeOverlay();
-    else log.warn("overlay.fallback", { reason: "no compositing manager; using the handle card" });
-    makeHandle();
+    // The character and its handle only with the companion on (companion.ts companionParts); turned on or off while
+    // Ember runs, they come or go at once (windows only: they hold no microphone, screen or input of their own).
+    const companionWindows = companionParts(settings.get()).handle;
+    if (companionWindows && compositing) makeOverlay();
+    else if (companionWindows) log.warn("overlay.fallback", { reason: "no compositing manager; using the handle card" });
+    if (companionWindows) makeHandle();
+    let windowsShown = companionWindows;
+    settings.onChange(next => {
+      const want = companionParts(next).handle;
+      if (want === windowsShown) return;
+      windowsShown = want;
+      log.info("companion.windows", { on: want });
+      if (want) {
+        if (compositing) makeOverlay(keptHidden);
+        makeHandle();
+        askWindow.keepClear();
+        stepAside();
+        showBorrowing?.();
+      } else {
+        overlay?.stop(); overlay = null;
+        handle?.destroy(); handle = null;
+      }
+      presenceChanged();
+    });
     // The compositor can go and come back (GNOME Shell restarting, another window manager): Ember follows,
     // so its full-screen overlay never turns the desktop black. (Windows and macOS always composite.)
     if (ws?.compositorMayChange) {
@@ -3749,8 +3602,8 @@ function start(): void {
         // "Hide Ember" outlives the switch (the overlay that knew it is gone while there is no compositor).
         // Shown only for an answer still counts as hidden: it hides again when the answer goes.
         if (overlay) keptHidden = overlay.isHidden() || shownForAnswer;
-        if (now) makeOverlay(keptHidden && !shownForAnswer); else { overlay?.stop(); overlay = null; }
-        makeHandle();
+        if (now && windowsShown) makeOverlay(keptHidden && !shownForAnswer); else { overlay?.stop(); overlay = null; }
+        if (windowsShown) makeHandle();
         askWindow.keepClear();
         // What the new windows don't know yet: the settings window to keep off, a borrow under way.
         stepAside();
@@ -3780,8 +3633,11 @@ function start(): void {
       },
       stop: () => stopEverything("hotkey"), mute: () => toggleMute(),
     };
+    // Stop and Settings always; the ask box's and mute's only with the companion on (companion.ts), so with it off
+    // another app may have them.
+    let heldIds = companionParts(settings.get()).shortcuts;
     const registerShortcuts = () => {
-      const { taken, missing } = holdShortcuts(ALWAYS_HELD, sc, fb, {
+      const { taken, missing } = holdShortcuts(ALWAYS_HELD.filter(id => heldIds.includes(id)), sc, fb, {
         isRegistered: accel => globalShortcut.isRegistered(accel),
         register: (id, accel) => globalShortcut.register(accel, shortcuts[id as keyof typeof shortcuts]),
       });
@@ -3795,12 +3651,20 @@ function start(): void {
       const retry = setInterval(() => { if (!registerShortcuts().length) clearInterval(retry); }, 60_000);
       retry.unref?.();
     }
+    settings.onChange(next => {
+      const want = companionParts(next).shortcuts;
+      if (want.join() === heldIds.join()) return;
+      // Let go of the companion's own chords (Electron unregisters only what Ember registered), then hold what is wanted.
+      for (const id of heldIds) if (!want.includes(id)) for (const accel of [sc[id].accel, fb[id].accel]) if (globalShortcut.isRegistered(accel)) globalShortcut.unregister(accel);
+      heldIds = want;
+      registerShortcuts();
+    });
     // Ask Ember in the OS's launcher, whatever another app holds (D-45b): the jump list (Windows) starts Ember with --ask,
     // the Dock menu (macOS) opens the box here; Linux's is its desktop entry's action (packaging/ember.desktop). Each is
     // logged once set (the smoke test requires it on its OS).
     try {
       if (platform.os === "win32") log.info("launcher.tasks", { ok: app.setUserTasks(jumpListTasks({ execPath: process.execPath, appPath: app.getAppPath(), packaged: app.isPackaged })) });
-      if (platform.os === "darwin" && app.dock) { app.dock.setMenu(Menu.buildFromTemplate(dockMenuItems(() => openAsk({ source: "launcher" })))); log.info("launcher.dock", {}); }
+      if (platform.os === "darwin" && app.dock) { app.dock.setMenu(Menu.buildFromTemplate(dockMenuItems(() => openAsk({ source: "launcher" }), () => showHomeFromKeys()))); log.info("launcher.dock", {}); }
     } catch (err) {
       log.warn("launcher.tasks_failed", { err });
     }
@@ -3821,6 +3685,47 @@ function start(): void {
     const provider = fixedProvider;
     const runtime = locateRuntime({ appPath: app.getAppPath(), resourcesPath: process.resourcesPath, env: app.isPackaged ? {} : process.env, runtimeId: sys.paths.runtimeId, exe: sys.paths.runtimeExe });
     if (!runtime.exists) log.error("agent.runtime_missing", { path: runtime.path });
+    // Coding sessions (app/main/code/, docs/CODING-APP.md): dormant until settings.code.enabled is on, in a tokenless
+    // runtime of their own in the SDK's full Copilot mode, behind consent, the organisation's policy and the kill
+    // switch's "code" part. Folders and files come only from main's own pickers, owned by the coding window.
+    const codeRuntime = new CodeRuntime({ userData, stateRoot: codeState, runtimePath: runtime.path, env: process.env, redact: vaultRedactor, log: log.child("code") });
+    const codeOwner = () => BrowserWindow.getFocusedWindow() ?? undefined;
+    const code = codeRef = new CodeHub({
+      hasConsent: () => consented(), enabled: () => settings.get().code.enabled, policy: () => chatPolicy(admin),
+      vaultFilled: () => vaultRedactor.active, access: () => agent?.chatAccess() ?? null, client: () => codeRuntime.client(), userData, runtimeHome: () => codeRuntime.home,
+      protectedPaths: () => emberPathsOf({ os: platform.os, userData, resourcesPath: process.resourcesPath, packaged: app.isPackaged, env: process.env, emberPaths: emberOwnPaths }),
+      place: () => ({ os: platform.os, home: app.getPath("home") }),
+      audit: () => audit, emit: (channel, payload, to) => { codeWindows.send(channel, payload, to); if (channel === CODE_IPC.request) announceCodingRequest(payload); }, log: log.child("code"), redact: vaultRedactor,
+      announce: announceCompanionAct,
+      pickFolder: async () => {
+        const owner = codeOwner();
+        const picked = owner ? await dialog.showOpenDialog(owner, { properties: ["openDirectory"] }) : await dialog.showOpenDialog({ properties: ["openDirectory"] });
+        return picked.canceled || picked.filePaths.length !== 1 ? null : picked.filePaths[0];
+      },
+      pickFiles: async root => {
+        const owner = codeOwner();
+        const o = { defaultPath: root, properties: ["openFile", "multiSelections"] as ("openFile" | "multiSelections")[] };
+        const picked = owner ? await dialog.showOpenDialog(owner, o) : await dialog.showOpenDialog(o);
+        return picked.canceled ? null : picked.filePaths;
+      },
+      // An address the hub has checked (http or https, no credentials: linkRefusal), in the person's own browser.
+      openExternal: url => shell.openExternal(url),
+      // A session's exported transcript: main's own save dialog (the hub refuses a place in Ember's data).
+      pickSaveFile: async name => { const o = { defaultPath: path.join(app.getPath("documents"), name), filters: [{ name: "Markdown", extensions: ["md"] }] }; const owner = codeOwner(); const r = owner ? await dialog.showSaveDialog(owner, o) : await dialog.showSaveDialog(o); return r.canceled || !r.filePath ? null : r.filePath; },
+    });
+    settings.onChange(() => { void code.changed(); });
+    app.on("will-quit", () => { void code.dispose().finally(() => codeRuntime.stop()); });
+    registerCodeIpc(ipcMain, code, codeWindows, { log: log.child("code") });
+    // Customise › Companion: the companion's state, and settings opened at its switch (Home owns it; the window only
+    // links). A coding window's own page only, as every coding channel.
+    ipcMain.handle(CODE_IPC.companionState, event => (codeWindows.isCodeWindow(event) ? { on: companionParts(settings.get()).conversation } : { on: false }));
+    ipcMain.on(CODE_IPC.openCompanionSettings, event => {
+      if (!codeWindows.isCodeWindow(event)) return;
+      showHome();
+      sendToHome(IPC.focusSection, "parts");
+    });
+    // A session's "sign in" remedy: Home's Copilot section, where the sign-in is (the window only links).
+    ipcMain.on(CODE_IPC.openSignIn, event => { if (codeWindows.isCodeWindow(event)) { showHome(); sendToHome(IPC.focusSection, "copilot"); } });
     // Perception: the accessibility sidecar (text) and the window system's capture (images). Linux starts the Python
     // AT-SPI sidecar (no launch); Windows and macOS the shared host (Windows: Ember's own binary in node mode; macOS: a
     // utility process, review #177).
@@ -4031,7 +3936,7 @@ function start(): void {
         // On macOS also by the installed app with that name's bundle id (Terminal renamed is still Terminal); a WSLg
         // app's also as a Linux app (§4.5).
         isTerminalApp: name => privacy.isTerminalApp({ id: name, name }),
-        keys: sys.keys, os: platform.os, isSecurityWindow: privacy.isSecurityWindow, emberPaths: codingStorage.protectedPaths,
+        keys: sys.keys, os: platform.os, isSecurityWindow: privacy.isSecurityWindow, emberPaths: emberOwnPaths,
       }),
       // The window system's units to Electron's DIP (X11: ÷ the primary scale factor).
       flyTo: b => setState({ focus: b && b.width > 2 && b.height > 2 ? wsSeen.toDip(b) : null }),
@@ -4098,7 +4003,7 @@ function start(): void {
     });
     let elevatedNow: boolean | undefined;
     targets = createTargets({
-      log: log.child("targets"), os: platform.os, sys, userData, emberPaths: codingStorage.protectedPaths, appDir: __dirname, resourcesPath: process.resourcesPath,
+      log: log.child("targets"), os: platform.os, sys, userData, emberPaths: emberOwnPaths, appDir: __dirname, resourcesPath: process.resourcesPath,
       execPath: process.execPath, packaged: app.isPackaged, settings, admin: () => admin, audit: () => audit, confirmer: () => confirmer,
       // The user's own model provider's host while it is in force: the consent cards say what is read goes there.
       ownService: () => { const p = providerNow(); return p?.kind === "user" ? endpointHost(p.config.baseUrl) : null; },
@@ -4155,13 +4060,6 @@ function start(): void {
       settingsKey: () => keyName("settings"),
       stopKey: () => keyName("stop"),
     });
-    if (codingExecution && targets.wsl) {
-      const wsl = targets.wsl, owner = targets;
-      const observe = (facts: WslFacts) => { if (targets !== owner) return; codingWslFacts = facts; codingExecution.refresh(); projectCodingChanged(); };
-      const off = wsl.onChange(observe);
-      void wsl.facts().then(observe, () => { if (targets === owner) { codingWslFacts = null; codingExecution.refresh(); projectCodingChanged(); } });
-      app.on("will-quit", off);
-    }
     // Commands still running and connections are let go of when Ember quits.
     app.on("will-quit", () => { void targets?.dispose(); });
     // The saved copy of the conversation, only while the person keeps it (Home › Conversation); off by default.
@@ -4175,28 +4073,12 @@ function start(): void {
     });
     agent = new AgentHost({
       history,
-      scopedCoding: codingBackend.host({
-        available: projectId => consented() && screenLock?.locked === false && policy.features.actions !== false &&
-          scopedCodingAvailability(projectId).available,
-        unavailable: projectId => !consented() ? "Finish setup before starting coding work." : screenLock?.locked !== false
-          ? "Unlock the screen before starting coding work." : policy.features.actions === false
-            ? "Your organisation has turned off Ember's actions." : scopedCodingAvailability(projectId).message,
-        workspace: id => id ? codingResources?.workspace(id) ?? null : null,
-        captureContinuation: (id, projectId) => codingResources?.captureContinuation(id, projectId) ?? null,
-        continuationCurrent: (ref, projectId) => codingResources?.continuationCurrent(ref, projectId) === true,
-        get reviewBase() { return codingResources?.reviewBase ?? ""; },
-        publish: async (spec, output, status, checks, summary) => (await codingResourcesReady).publish(spec, output, status, checks, summary),
-      }, () => settings.get().commands.local?.on === true),
-      codingWorkspace: codingCurrent,
-      codingClarify: (request, signal) => targets?.codingClarify(request, signal) ?? Promise.resolve(null),
-      onCodingRunning: running => {
-        codingRunning = running;
-        codingChanged();
-        const folder = codingCurrent(), epoch = codingEpoch;
-        if (!running && folder) void codingBranch(folder).then(branch => {
-          if (epoch === codingEpoch && codingCurrent() === folder) { codingBranchName = branch; codingChanged(); }
-        });
-      },
+      // The companion's conversation only while it is on (companion.ts); its tools over the coding sessions only while
+      // coding sessions are on too, each a dispatch as "companion" (agent/coding-tools.ts).
+      companion: () => companionParts(settings.get()).conversation,
+      // The words each tool acts on carry where they came from, and whether Voice Match is on (code/companion.ts).
+      codeSessions: () => (companionParts(settings.get()).codingTools && codeRef ? (own, heard) => companionCode(codeRef!, { own, heard: () => ({ ...heard(), voiceMatch: settings.get().voice.match }) }, showCodeSession) : null),
+      codingNow: () => (companionParts(settings.get()).codingTools && codeRef ? codeRef.companionSnapshot() : ""),
       // Always given, so sign-out and an account change forget them even while the organisation has them off (the host
       // uses them only while settings, with the policy applied, have them on). Memory learns on its own (hostMemory).
       memory: hostMemory,
@@ -4275,9 +4157,6 @@ function start(): void {
         syncListenOnce();
       },
       onStatus: status => {
-        codingContextChanged();
-        if (status.phase === "ready" && codingAvailable()) queueMicrotask(() => { void restoreCoding(); });
-        codingChanged();
         // Projects' work goes only where it must (integrations-r1): a reconnect stops a request under way, but keeps the
         // files, the request, the answer and its diff; the lockdown forgets it all (Sign out and an account change do
         // where they happen: integrations-c2-1); another service or account, only the previous answer as context.
@@ -4313,8 +4192,8 @@ function start(): void {
       // Another account signed in: its conversation went, and with it what the ask box remembers (as at sign-out).
       onAccountChanged: () => {
         askHistory = []; forgetSessionWords(); forgetProject("all");
-        void forgetCoding().catch(err => log.warn("coding.workspace_not_forgotten", { err }));
-        void resetProjectCoding().catch(() => log.warn("coding.private_cleanup_incomplete"));
+        // Coding sessions were opened under the account before: they stop and are let go (as at sign-out).
+        void codeRef?.accountEnded();
       },
       // A reminder the user set is due (reminders.ts): said too when replies are spoken, and a notification while away.
       onReminder: r => {
@@ -4432,6 +4311,15 @@ function start(): void {
       const m = JSON.stringify(next.models);
       if (m !== models) { models = m; void agent?.setModels(next.models); }
     });
+    // The companion turned on or off while Ember runs (companion.ts): off, its tasks stop as Stop stops them and its
+    // conversation's session is let go; on, the conversation opens again. Coding sessions go on either way.
+    let companionWas = companionParts(settings.get()).conversation;
+    settings.onChange(next => {
+      const on = companionParts(next).conversation;
+      if (on === companionWas) return;
+      companionWas = on;
+      void agent?.companionChanged(on);
+    });
 
     // ───── Voice ─────
     const speechModels = voiceModelsRoot();
@@ -4544,7 +4432,8 @@ function start(): void {
     // Before anything starts listening, so the voice process loads the clearer recognizer the first time.
     voice.setClearHearing(settings.get().voice.clearHearing);
     if (settings.get().voice.muted) voice.setMuted(true);
-    const wantVoice = () => policy.features.voice !== false && settings.get().wakeWord && settings.get().voice.consent && consented();
+    // Listening is the companion's: with it off the microphone stays closed whatever the other switches say (companion.ts).
+    const wantVoice = () => companionParts(settings.get()).voice && policy.features.voice !== false && settings.get().wakeWord && settings.get().voice.consent && consented();
     void voice.setWanted(wantVoice());
     let wanted = wantVoice();
     let micConsent = settings.get().voice.consent;
@@ -4643,12 +4532,16 @@ function start(): void {
     // Started by the user (the launcher, a terminal) once set up, Ember greets, and settings opens only while a setup
     // row needs them; by a launcher's Ask Ember (--ask), the ask box; started at login (--autostart), Ember only greets,
     // unless the desktop session is one Ember can't use (a Wayland login after an Xorg one): then the check is shown.
-    const view = startView({ onboarded: settings.get().onboarded, showSettings: process.argv.includes("--show-settings"), atLogin, sessionProblem: !!sessionGreeting(env), ask: wantsAsk(process.argv),
+    const view = startView({ onboarded: settings.get().onboarded, showSettings: wantsSettings(process.argv), atLogin, sessionProblem: !!sessionGreeting(env), ask: wantsAsk(process.argv),
       setupNeeded: env.checks.some(needsUser) });
-    if (view === "ask") openAsk({ source: "launcher" });
-    else if (view === "settings") showHome();
+    // What opens (companion.ts startOpens): with the companion on, as before, and the coding window beside it for a start
+    // by hand while coding sessions are on; with it off, the coding window is the app, or settings with both off.
+    const opens = startOpens({ ...settings.get(), atLogin, view });
+    if (opens.ask) openAsk({ source: "launcher" });
+    else if (opens.home) showHome();
+    if (opens.code && !showCode() && !opens.home) showHome();
     // The hello waits for Copilot to connect (at most a few seconds), so it doesn't say "not connected" too early.
-    else setTimeout(() => void Promise.race([brainStart, new Promise(r => setTimeout(r, 5000))]).then(() => greet()), 800);
+    if (opens.greet) setTimeout(() => void Promise.race([brainStart, new Promise(r => setTimeout(r, 5000))]).then(() => greet()), 800);
     // macOS: opening Ember.app again (Dock, Finder) reactivates this one instead of starting a second, so settings
     // opens. Listened for only from here: Electron documents "activate" for a first launch too, and at login that would
     // open settings over the decision just made.

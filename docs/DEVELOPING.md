@@ -4,9 +4,7 @@ This guide gets a development copy of Ember running. §1–§9 cover RHEL 8.4 (a
 Ember's first platform; §10 covers Windows 10 and 11, §11 macOS 13 and later, §12 the platform layer the three share,
 §13 CI, and §14 working on SSH, WSL and commands. What §5 says about using Ember holds on every OS, with that OS's
 shortcuts (README.md has the table). What users and administrators see of commands, WSL and other computers is in
-[COMMANDS-WSL-SSH.md](COMMANDS-WSL-SSH.md). The optional isolated WSL coding backend,
-its offline tools, explicit public-lock dependency preparation and separate native qualification gate are documented in
-[WSL-CODING-BACKEND.md](WSL-CODING-BACKEND.md).
+[COMMANDS-WSL-SSH.md](COMMANDS-WSL-SSH.md).
 
 ## 1. Log in to "GNOME on Xorg"
 
@@ -117,38 +115,6 @@ row should be green on RHEL 8.4 with GNOME on Xorg. If `npm ci` reports that Ele
 
 Each test run works in a temporary folder of its own (`ember-run-…`), which it removes at the end with vitest's module
 cache (test/temp-folder.ts).
-
-The Projects session board receives a renderer-only review bridge from `mountProjectCoding()`. It reuses that board's
-result fetch and review panel, correlating exact project/task IDs and pinning result/source identity across the wait.
-No title match, folder reread or extra IPC grants access. `test/unit/session-review-mapping.test.ts` covers mapping;
-`EMBER_UIUX_TEST=1 EMBER_CHROMIUM_PATH=/usr/bin/chromium npm run test:integration -- test/integration/session-coding-review-renderer.test.ts`
-drives both actual boards, including focus, replacement, Forget and account/project retirement with fixture preload replies.
-After `npm run build`, the existing `home-panes-renderer.test.ts` case matching `built named-session review action`
-checks the actual Home HTML/CSS at 600/1000 px in light/dark, Larger text, contrast, forced colours and Calm. Set
-`EMBER_UI_EVIDENCE` to a scratch directory outside the repository to keep its board and review-panel screenshots.
-
-Host-owned coding adapters may explicitly select `scopedCoding.mode: "files-only"` with a guarded `platform.files`
-broker. The Host captures that restricted authority with the request's project/folder grant before any wait, starts
-the file worker without a local command service, and tells the conductor that coding commands and tests are
-unavailable. Results remain private-copy reviews with zero executed checks; a mixed coding/app request still waits
-for successful completion and verified worker cleanup before its next part. An omitted mode preserves the existing
-command-backed path, including its local service, policy context, original permission words and presenter. Missing
-command support never selects file-only work automatically. The Windows development candidate now connects this
-Host seam to its explicit native copied-file resources through `project-coding-backend.ts`; Linux retains the command
-backend. The legacy native SDK prototype remains disabled by `codingAvailable()`.
-The Host also supplies the selected mode as trusted conductor metadata: a file-only `start_coding` tool describes
-private-copy edits/review and unavailable commands/tests, while omitted or command mode preserves the existing
-description. No model tool argument selects or upgrades that mode.
-
-The isolated command port receives the exact shell captured in the policy-stamped request alongside its command
-bytes and working directory. Each backend must execute that grammar or reject it before admitting work. The Linux
-workspace advertises and accepts only Bash; a missing or different shell cannot fall back to Bash. This contract
-does not enable Windows command execution, which remains unavailable in the file-only backend.
-
-`npm test -- test/unit/scoped-coding-host.test.ts --maxWorkers=1` checks both Host paths and their captured request
-authority. `npm run test:integration -- test/integration/scoped-coding-host-file-only.test.ts` exercises the real
-conductor and custom SDK file controller on disposable Linux fixtures without a local command service; it does not
-claim Windows storage, package or desktop coverage.
 
 After building, CI also runs the Ask, conversation, first-run (home-first-run-renderer: Copilot, own provider, failures, models), memory, sign-out and forget, microphone, speech-consent, status-race (home-status-race-renderer: a late or failed startup status, microphone and consent recovery after a retry), reminders/desk, natural-voice, integrations, panes and vault (vault-form-renderer: the Secure Form; home-vault-renderer: Apps & privacy's list; `EMBER_VAULT_SHOTS=<folder>` saves their pictures) renderer journeys with
 `EMBER_BROWSER_TEST=1 EMBER_CONVERSATION_TEST=1 EMBER_FIRST_RUN_TEST=1 EMBER_MEMORY_TEST=1 EMBER_MIC_RECIPIENT_TEST=1 EMBER_SPEECH_CONSENT_TEST=1 EMBER_SIGNOUT_FORGET_TEST=1 EMBER_STATUS_RACE_TEST=1 EMBER_UIUX_TEST=1 EMBER_VOICE_UI_TEST=1`
@@ -483,8 +449,7 @@ in its current reply. The read-only wait accepts one to eight current-request ta
 `TaskManager.observeSettlement` keeps card status, the post-disposal `cleanupComplete` witness and `handoffSafe`
 separate; `dependentSuccess` requires all three positive facts. Ordinary desktop disposal is best effort and does not
 certify cleanup even when its promise fulfills; its terminal summary remains available with cleanup unknown. The
-strong deferred desktop path certifies only its existing positive disconnect and tool-drain checks. Scoped coding uses
-its own settled cleanup witness. A false handoff witness does not negate positively confirmed cleanup. The Host
+strong deferred desktop path certifies only its existing positive disconnect and tool-drain checks. A false handoff witness does not negate positively confirmed cleanup. The Host
 captures exact task, project, target and request identities, retires waits on
 Stop/new intake/Forget/provider changes, and rechecks source and project authority before returning summaries.
 Project/session receipts come from original delegation; a checkpoint restored under the same project ID, an absent
@@ -501,7 +466,7 @@ automatic combined completion after every task is terminal and its cleanup attem
 model session has no tools and uses the existing 30-second one-shot limit; it cannot start, retry or replan work.
 Unknown cleanup is stated explicitly. A settled foreground join suppresses a duplicate combined completion, and
 individual task reports remain available. New intake, Stop, Forget or a captured account, provider, model, approval,
-project, target or coding-source change retires pending synthesis and publication. The response adds an assistant
+project or target change retires pending synthesis and publication. The response adds an assistant
 entry without inventing a user message. Its bubble waits behind existing answers, guides and notices; result speech
 appends behind existing speech when allowed.
 `task-completion*.test.ts` and `test/integration/conductor-completion-runtime.test.ts` cover the accepted-run lifecycle,
@@ -947,6 +912,103 @@ Match verified it.
 
 The first time it starts, Ember explains what it reads, what it sends and what it keeps, and does nothing until you
 agree.
+
+### Coding sessions (the session layer)
+
+Ember as a coding agent (docs/CODING-APP.md) is built in `app/main/code/`, behind `settings.code.enabled` (on by
+default since 28 November 2026, also for a settings file without it; off, no coding runtime starts and every coding
+channel refuses). Its contract with the coding window is
+`app/shared/code.ts`; the window's preload is `app/preload/code.ts` (`window.emberCode`).
+
+- **CodeRuntime** (runtime.ts): one tokenless runtime for the run in the SDK's full Copilot mode (`mode: "copilot-cli"`),
+  its state in a folder of its own beside the data folder (`SystemPaths.codeState`: `~/.local/state/ember-code` on
+  Linux, `%LOCALAPPDATA%\ember-code`, `~/Library/Application Support/ember-code`; `<userData>-code` with
+  `EMBER_USER_DATA`), 0700, where state.ts moves an earlier build's `<userData>/code/copilot` once at start (a rename,
+  else a copy of the original put aside, removed once the copy is in place; where the move fails the old folder stays
+  in use). Each session turns on file change tracking, skills, memory, custom
+  instructions, on-demand instruction discovery, host git, the session store and infinite sessions; the GitHub sign-in
+  goes with each session, never in the runtime's environment.
+- **SessionRuntime** (session-runtime.ts): one per open session. Every SDK event goes to the windows attached to it
+  as a `CodeEventEnvelope` with a per-session `seq`, redacted (vault values, GitHub tokens) and bounded
+  (`CODE_LIMITS.eventData`, `truncated` when cut); the last `CODE_LIMITS.replay` are kept for `attach(id, sinceSeq)`,
+  and older history comes from the SDK's own log (`sessions.readPersistedEvents`). Every request kind has one pending
+  table, answered once through `respond` and cleared for every window with who answered.
+- **Sandbox**: on where `sandbox.getHostSupport` says so (Ember's data, install and policy denied, and of the coding
+  state folder everything but the session's own state: `siblingDenials`, set again on every open session's sandbox
+  when another session opens, a session whose sandbox won't take it closed; outbound network
+  where the host's sandbox has it, else the row says `no-network`); where there is none the session runs without one
+  and its row says `sandbox: "off"`. A pre-tool hook refuses any tool whose arguments name Ember's data, sandbox or
+  none. A repository's own hooks (`.github/hooks`) run only inside the sandbox and in a folder the user trusts.
+- **Worktrees**: a session with isolation "worktree" works in `<userData>/code/worktrees/<session>` on a new branch
+  `ember/<short id>` from the base branch, removed with the session (its branch is kept).
+- **Forget everything** (Memory › Forget everything; app/main/code/forget.ts, `CodeHub.forgetAll`): stops every
+  session, deletes each the runtime keeps through `deleteSession`, removes what is left in the state folder's
+  `session-state`, removes every worktree Ember made and its `ember/*` branch where that has no commit its base lacks
+  (one with commits of its own is kept, and Home says how many), and empties the index of projects and sessions. A part
+  that fails is named in Home's sentence, and Forget again tries again. Sign-out and an account change only stop
+  sessions and let them go (`accountEnded`): nothing is erased. test/unit/code-forget.test.ts runs it on a real git
+  repository.
+- **Guards** (hub.ts, guards.ts): consent, the setting, the organisation's policy (none under LOCKDOWN or with
+  `features.actions: false`; a permission mode it forbids is refused with the mode that stays), a vault fill, the
+  kill switch's `code` part, sign-out, and the window's RPC calls (`CODE_RPC`, then no sandbox switch, no permission
+  mode, no path of Ember's data). The audit log's `code` entries record each session's start, open, close and end,
+  each decision with who made it (`by`: user, companion, system or sdk), each mode change and each message's length.
+- **The window**: its creator registers its webContents with main's `codeWindows` (app/main/code/ipc.ts
+  `CodeWindows.register`); until then every sender is refused. The coding window is the app: with coding sessions on, a
+  start by hand (not at login, not for Ask Ember, not before first run) opens it beside whatever else the start shows
+  (launcher.ts `opensCodeAtStart`), a second start opens it again, and first run opens it once it is done (main's
+  `welcomeDone`). Settings opens from Customise, the settings shortcut and the launchers' **Settings…** entry
+  (`--show-settings`: the desktop entry's action, the Windows jump list, the Dock menu), or where setup needs it.
+  Closing the window lets go of every session it watched (`CodeHub.windowGone`); with the companion off it quits Ember
+  on Linux and Windows (`quitsWithLastWindow`), asking once first while a session is working (close-code.ts), and on
+  macOS Ember stays open without windows.
+- **Unread**: what happens in a session no window shows with the focus is counted unread and kept in the index as it
+  changes; the window calls `markRead` when it shows a session and has the focus.
+- **Links**: `openLink` opens an http or https address with no user name or password in it (`linkRefusal`) in the
+  person's browser through `shell.openExternal`, audited as a `code` entry with the host alone.
+- **Projects**: removing a project (the sidebar's Remove, asked again in place) is refused while any session is under
+  it, and the sidebar says so. A session the runtime keeps and the index doesn't is listed under the project of its
+  folder (added as the picker would add it), or under none ("Other sessions") where Ember won't work in that folder.
+- **The working folder** (folder.ts): the SDK lists and reads only a session's own state folder, so main lists the
+  session's folder a folder at a time (`listFolder`: folders first, at most `CODE_LIMITS.folderEntries`, `.git` and
+  what git ignores left out, through `git ls-files --ignored --directory` within 3 s, or outside a repository a short
+  list of build and dependency folders; `gitPrefix` says where the folder sits in its repository, as
+  `workspaces.diff`'s paths are the repository top's) and reads a file (`readFile`: its text within
+  `CODE_LIMITS.fileBytes`, else that it is binary or too large). A path is relative to the session's folder and must
+  stay inside it after every link; Ember's own data is refused (a worktree Ember made is the session's own). The files
+  it lists may be attached.
+- **The runtime's answers**: a failed RPC method is said in Ember's words (`rpcFailure`: sign in, not in this version,
+  not there, a request Copilot couldn't take), never the runtime's message and never the model service's sentences.
+  `mcp.config.list` reaches the window with every variable's and header's value (and any secret-named value) replaced
+  by `CODE_KEPT`; `mcp.config.update` sent back with it gets the stored value put in its place, and one with no stored
+  value is refused. `models.list` and `account.getQuota` get the sign-in from main (the runtime is tokenless). A client
+  discovery call may name a worktree Ember made for a session.
+- **Forks**: a fork of a worktree session gets a worktree of its own, from the commit its parent's stands at with the
+  parent's uncommitted and untracked (not ignored) files; where that can't be made whole there is no fork.
+
+The integration suite is test/integration/code-session.test.ts (the bundled runtime and the mock model, Linux: git,
+and bubblewrap for the sandbox). The window against a scripted fake of `window.emberCode`
+(test/fixtures/code-window/fake-api.js, in the runtime's own shapes) is
+`EMBER_UIUX_TEST=1 EMBER_CHROMIUM_PATH=/usr/bin/google-chrome npm run test:integration -- test/integration/code-*-renderer.test.ts`
+(after `npm run build`). What the runtime really answered for each method the panels and Customise call is kept,
+trimmed, in test/fixtures/code-window/real-shapes.ts, which test/unit/code-real-shapes.test.ts reads the window's
+readers against. The whole thing end to end, the real window in real Electron on the real runtime with the
+mock model, is `EMBER_CODE_LIVE=1 dbus-run-session -- xvfb-run -a npm run test:integration -- test/integration/code-window-live.test.ts`
+(after `npm run build`; Linux with git). The companion as an option (docs/CODING-APP.md §5: `settings.companion.enabled`,
+off for a new install and on for an existing user's onboarded settings file; Home's "Companion and coding" group) is
+unit-tested in test/unit/companion.test.ts and code-hub.test.ts, and live in
+`EMBER_CODE_LIVE=1 dbus-run-session -- xvfb-run -a npm run test:integration -- test/integration/companion-live.test.ts`:
+with the companion off no overlay or handle opens and Stop works, and with both on the mock model's
+`start_coding_session` and `list_coding_sessions` start and list a session as `companion`, as the audit log records.
+The code-window-live suite: it adds a project, allows a command by keyboard, turns down a change with a
+reason, restarts Ember, starts a worktree session, stops a turn, opens a link, deletes the worktree session from the
+command palette, and checks that Home's page can't reach the coding channels and that with coding sessions off the
+window doesn't open. It replaces main's folder picker and `shell.openExternal` through Playwright, not a switch. Its
+companion, `EMBER_CODE_LIVE=1 … test/integration/code-panels-live.test.ts`, goes through the panel and Customise on the
+real runtime: the real diff and a review sent back, a rewind of conversation and files, the working folder listed and
+read, the person's own command, a background shell and a built-in agent, leaving plan mode from the Plan tab, a model
+switch, the sandbox's capabilities, a rule that lets a command run unasked, and a local MCP server whose tool a new
+session is offered.
 
 ### Extensions: the runtime and the gate
 
@@ -1691,6 +1753,9 @@ regression alongside the Electron smoke.
   microphone went quiet). Or none is in the rows at the end. `--native` fails then, and so does any run with a budget;
   without one the run only says so. A page that closes during the sample (a restart closes the microphone's) is left
   out of the pages; it used to leave the run waiting for ever.
+- `--coding` leaves the coding window on, as a start by hand opens it beside the companion: its renderer is about 65–80 MB
+  more (881 MB against the 850 MB budget on 2026-11-29, 4 shared vCPUs). The budget is the companion's own cost, so the
+  default run turns coding sessions off (`code.enabled: false`) and CI's budget steps don't pass `--coding`.
 - `--max-cpu 16 --max-pss 850` with `--native`, and `--max-cpu 16 --max-pss 950` without it, are the budget for a
   change: past either figure it says so and exits 1. Each sits above what CI measures so that only a large regression
   fails it, never noise; the target is docs/ASSISTANT.md's. CI's `el8` job runs both as its last steps, past the first
@@ -1785,6 +1850,8 @@ On Linux (Windows: §10.6, macOS: §11.6):
 | Extensions: what is installed and the tools the user agreed to (0600), Ember's copy of each plugin, and the process ids of the servers running (folders 0700) | `~/.config/ember/extensions/` (`extensions.json`, `plugins/<id>/`, `run/`, and `off/` while a change couldn't be saved) |
 | The Copilot runtime's temporary files (large tool output it saves; 0700, emptied at each connect and at sign-out) | `~/.config/ember/copilot-tmp/` |
 | Marketplaces the user added, and the runtime's copy of their catalogues | `~/.config/ember/copilot/settings.json`, `~/.config/ember/copilot/.cache/copilot/marketplaces/` |
+| Coding sessions (only once `settings.code.enabled` is on): Ember's index of projects and sessions (`index.json`, 0600) and the worktrees it made (`worktrees/`) (0700) | `~/.config/ember/code/` |
+| Coding sessions' own state: the coding runtime's sessions (each one's plan, files, checkpoints and history), its session store, logs, personal skills and instructions and MCP configuration (0700; beside the data folder, not in it, so a session's sandbox can let it write its own plan: docs/CODING-APP.md §3). An earlier build's `~/.config/ember/code/copilot/` is moved here once at start, and stays in use where it can't be moved (the log says `code.state_not_moved`). With `EMBER_USER_DATA`, `<that folder>-code` | `$XDG_STATE_HOME/ember-code/`, else `~/.local/state/ember-code/` |
 
 A hand edit of `settings.json` that Ember can't use is copied aside as `settings.json.bad-<time>` (the three newest
 are kept); one it can repair is tidied once it has stayed the same for 2 s. When Ember starts on one that isn't JSON
@@ -2502,92 +2569,6 @@ never with `app.exit()` straight from `ready` or `app.whenReady()`: "ready" come
 there goes through the C runtime's `exit()` while Chromium is still launching its GPU process, which on Windows crashes
 with 0xC0000005 now and then, more often during a theme change (electron/electron#55011).
 
-The separate `experimental-windows-files` and `experimental-windows-artifacts` workflows exercise ordinary fixed-drive
-NTFS fixtures on Server 2022 and 2025 without driving the desktop. Run the sealed-review suite on Windows with:
-
-```bash
-node scripts/run-integration.mjs test/integration/windows-coding-review-native.test.ts
-```
-
-The Windows file foundation captures a complete privacy-scanned baseline at intake, then permanently retires ordinary
-file leases before a separate host-only baseline/proposal/current review. Its host must attest that the controller
-and file broker finished closing. The review retains the original intake source identity, creates only fresh native
-artifacts, and transfers an opaque producer capability before registry publication. Account or privacy revocation
-still cancels sealed reads; missing or replaced source folders remain unknown/conflicting. Export reports retained
-temporary data until the host awaits the copy's verified close; only that proof permits a complete-cleanup claim.
-Only explicit `.git` and `node_modules` exclusions are supported; excluded dependencies are unavailable. Windows name
-folding also matches mixed-case spellings of those top-level roots; omission receipts retain their
-canonical names. Folded duplicate names are refused before omission. File tools disclose the excluded roots and refuse
-to recreate or inspect them through another casing. Review-enabled copies are bounded to
-10 MiB per tree, 4 MiB per file and 10,000 entries. These file primitives establish no command runtime or
-descendant-stop proof; the separate controller/product checks below supply their own evidence.
-
-The separate `experimental-windows-controller` workflow checks the trusted SDK control plane on Server 2022 and
-2025. It starts the pinned SDK with a synthetic model and no real credentials, tests private NTFS storage and
-files-only tools, and includes disposable native-tool/plugin-hook positive controls so execution refusals are real
-checks. Run its suite on Windows with:
-
-```bash
-node scripts/run-integration.mjs test/integration/windows-controller-private-native.test.ts --maxWorkers=1
-```
-
-`PrivateControllerRuntime` uses native protected TokenUser/SYSTEM directories on Windows for its cwd, home, SDK state
-and temporary data. Their handles stay pinned during SDK use. Only after awaited SDK exit does a separate controller
-adapter audit and delete SDK-created descendants, with the same exact native identities held throughout cleanup.
-The fixed directories require TokenUser ownership and an exact protected DACL. Descendants permit only TokenUser or
-the actual captured token's default owner (which can differ for an elevated token), with exact TokenUser/SYSTEM
-full-control ACEs and explicit or inherited flags. No owner is injected, no administrator SID is special-cased, and
-no source, host or SDK-descendant ACL is changed to pass cleanup. The copy/artifact native guards are unchanged.
-Unknown prior state, failed SDK shutdown or uncertain native cleanup retains the private owner and blocks further
-admission. Its typed cleanup failure also survives startup before a custom controller receives its runtime, so a
-worker cannot claim safe retirement after that failure.
-
-The files-only product candidate connects that controller, native files/review/export and Host lifecycle. Commands,
-tests and dependency installation remain unavailable; current consent version 14 covers copied-folder reviews and
-retention. At `0f70a7f7`, [run 43812314219](https://github.com/komaladitya-08/Ember-Powered-by-Github-Copilot/actions/runs/43812314219)
-passed 97 portable cases, three native controller cases including the actual SDK contract and one real Electron
-two-fresh-session journey on each Server 2022/2025 image, zero skips. The journey retained the normal OS sandbox,
-absent Node globals and normal exit, with mock provider and picker answers. Native continuation at `7eabd077` also
-passed [run 43813240393](https://github.com/komaladitya-08/Ember-Powered-by-Github-Copilot/actions/runs/43813240393),
-410 cases across both images with zero skips. The actual Home three-session continuation at `fac7c0a3` also passed
-[run 43812927368](https://github.com/komaladitya-08/Ember-Powered-by-Github-Copilot/actions/runs/43812927368): per
-image, 97 portable, three native controller and one real Electron case, zero skips/failures. Electron completed in
-16.393/15.970 seconds with the normal OS sandbox, sender guards and unforced exit `0`. Continuation read `43`, produced
-`44` against baseline/current `41`, survived predecessor Forget and preserved completed `42`/`44` exports after global
-erasure. Public #223 is `7eabd077` with the same production source and `canContinue: true`; its exact-head native
-matrix above is green while ordinary CI is blocked by the known Windows LPAC child-launch case.
-See [current progress](CONDUCTOR-PROGRESS.md) for exact scope and remaining software,
-live-provider and physical Windows acceptance. These candidate results do not authorise a merge or release.
-
-The independent `packaged-controller` job builds the normal Windows ZIP, extracts it, checks unchanged fuses and
-packaged debugging/development-provider guards, and runs the ordinary packaged launch/window/handover smoke. The
-provider guard requires the real startup authentication source to be `none` with an empty synthetic profile. Shell
-launch preserves Windows' real `HOME`, `USERPROFILE`, `APPDATA` and `LOCALAPPDATA`; only Ember's profile, GitHub config
-and credential environment are isolated. Paired run `43816454071` showed that redirecting the OS profile broke
-jump-list registration. One Server image also reported the documented mute fallback; the owner of that chord was
-not identified. The explicit smoke option accepts only the exact Windows mute fallback with no missing IDs or no
-unavailable events. Missing, extra or malformed shortcut receipts still fail, and ordinary smoke runs remain strict
-without that option. The separate SDK/native helper keeps its own isolated home and profile. A separate
-fixed test bundle then uses the extracted `Ember.exe`'s supported Node mode with the shipped SDK, Koffi and native
-runtime to edit a private NTFS copy and verify disposal. This is packaged dependency/ABI proof, separate from the
-development Home/preload/IPC journey; it does not automate packaged Home or establish a live account session.
-
-Build with `npm run package:win`, then run on Windows x64:
-
-```powershell
-$env:EMBER_PACKAGED_WINDOWS_CODING_TEST = "1"
-node scripts/run-integration.mjs test/integration/windows-packaged-coding-native.test.ts --maxWorkers=1
-```
-
-The dedicated job treats missing Windows/archive prerequisites as failures. A successful job retains only its original
-Windows ZIP for three days; no fixture, profile or private review is uploaded. At `4db67491`,
-[run 43817687919](https://github.com/komaladitya-08/Ember-Powered-by-Github-Copilot/actions/runs/43817687919) passed
-this packaged case on both Server 2022 and 2025 (about 15.2/13.1 seconds). Both completed the fixed shipped-dependency
-edit and verified SDK-child/controller/copy cleanup. Server 2025 used only the exact registered mute fallback with
-no missing IDs; Server 2022 held all defaults. The ordinary launch smoke's forced cleanup is not a native shutdown
-receipt; only the separate helper's actual stopped-child/native cleanup supplies that narrower proof. This remains
-separate from packaged Home-to-Host, live-account and physical Windows client acceptance.
-
 ### 10.4 The accessibility helper (UI Automation)
 
 Ember reads and operates apps through Windows UI Automation, in two processes. Ember starts its accessibility host,
@@ -2699,6 +2680,8 @@ sets its AppUserModelId, `io.github.komaladitya08.ember`.
 | A marker that the marks' font cache was built for this version of Ember | `%LOCALAPPDATA%\ember\text-warmed` |
 | Start menu shortcut (packaged Ember) | `Ember.lnk` in the user's Start menu programs folder |
 | **Start Ember when I log in** | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `io.github.komaladitya08.ember` |
+| Coding sessions (once `settings.code.enabled` is on): Ember's index of them and the worktrees it made | `%LOCALAPPDATA%\ember\code\` |
+| Coding sessions' own state (the coding runtime's sessions, plans, history and session store), beside the data folder as on Linux (§ "Where Ember keeps things"); an earlier build's `code\copilot\` is moved here once | `%LOCALAPPDATA%\ember-code\` |
 
 Ember keeps its data out of the roaming profile: Chromium's caches, Copilot's session state and speech
 models would bloat it. Windows ignores the 0700 and 0600 modes Ember sets on Linux, so privacy rests on
@@ -3029,6 +3012,8 @@ Gatekeeper does on first start.
 | SSH's password helper, and Node.js downloaded for other computers | `~/Library/Application Support/ember/ssh/`, `~/Library/Application Support/ember/remote/runtime/` |
 | A marker that the marks' font cache was built for this version of Ember | `~/Library/Application Support/ember/text-warmed` |
 | **Start Ember when I log in** | A login item for Ember.app (**System Settings › General › Login Items**) |
+| Coding sessions (once `settings.code.enabled` is on): Ember's index of them and the worktrees it made | `~/Library/Application Support/ember/code/` |
+| Coding sessions' own state (the coding runtime's sessions, plans, history and session store), beside the data folder as on Linux (§ "Where Ember keeps things"); an earlier build's `code/copilot/` is moved here once | `~/Library/Application Support/ember-code/` |
 
 A copy run from the dmg or from Downloads is moved by macOS to a temporary place before it starts (App Translocation),
 so its permissions and its login item don't stick: the setup check's **Applications folder** row offers **Move to
@@ -3149,32 +3134,6 @@ To start a run by hand: **Actions › ci › Run workflow**, or `gh workflow run
 
 The Windows and macOS runners can't show everything (§10.3, §11.3): what they can't, a suite prints as "not
 testable on this runner: <reason>", and PLAN.md §9 item 7 keeps it for a real machine.
-
-### 13.1 Historical Windows compatibility experiments
-
-`coding-boundary`, `experimental-windows-node-lpac`, `experimental-powershell-etw` and
-`experimental-windows-lpac-trace` retain their pull-request path triggers and automatically run portable lifecycle,
-binding, privacy and workflow contracts. Their Windows native jobs run only through **Actions › the named workflow ›
-Run workflow**, after those portable checks pass. Manual runs retain the same images, pins, native assertions,
-Stop/cleanup requirements, privacy filters and time limits. A portable pass or an unrequested native job is not a
-native compatibility pass.
-
-These older experiments require positive descendant launch, stock Node LPAC execution or PowerShell startup and
-commands. Those capabilities are outside the supported bundled-Node, root-only product contract. The main-target
-`fb88ec25` runs remain failed evidence: [coding-boundary 44021821226](https://github.com/komaladitya-08/Ember-Powered-by-Github-Copilot/actions/runs/44021821226),
-[stock Node 44021821247](https://github.com/komaladitya-08/Ember-Powered-by-Github-Copilot/actions/runs/44021821247),
-[PowerShell ETW 44021821439](https://github.com/komaladitya-08/Ember-Powered-by-Github-Copilot/actions/runs/44021821439)
-and [LPAC trace 44021821366](https://github.com/komaladitya-08/Ember-Powered-by-Github-Copilot/actions/runs/44021821366).
-Their earlier detailed observations remain in [the isolated-command proof](ISOLATED-WINDOWS-COMMAND-PROOF.md),
-[stock Node proof](WINDOWS-NODE-LPAC-PROOF.md), [ETW experiment](EXPERIMENTAL-POWERSHELL-ETW.md) and
-[native fixture/trace evidence](WINDOWS-LPAC-EXPERIMENT.md). Moving native scheduling does not repair or certify them.
-
-The separate required `windows-node-product` matrix still checks the actual native, source Home and packaged Home
-journeys on both Server images. Its exact source/artifact binding, complete reports, refusal/Stop/privacy/cleanup
-assertions, aggregate and release dependency remain unchanged. No shell, stock-Node fallback, child or broader
-capability is enabled by this scheduling split. Repository rulesets were empty when inspected, but the main-branch
-protection read returned HTTP 403; required-status settings remain unknown and were not changed. Verify those settings
-before merging rather than assuming that a skipped compatibility job satisfies a required check.
 
 ## 14. Working on SSH, WSL and commands
 
@@ -3706,26 +3665,3 @@ the cache's version that runs when `ps` shows it; where `ps` isn't read, on Wind
 installed from the zip, which shares the single-instance lock, or any older one when the cache holds another version).
 Tests in
 `test/unit/npm-install-rollback.test.ts` inject filesystem errors without downloading or running a release.
-
-### Explicit encrypted coding drafts
-
-Home's coding review offers **Save coding draft…**. Consent 15 covers keeping complete captured baseline,
-proposal and current-source files (unchanged files included), the actual last request/result summary and historical
-checks, encrypted with a random envelope key sealed by the system keyring. `basic_text` and unavailable keyrings
-refuse retention. There are at most eight drafts per account/service library and 32 MiB of complete canonical
-review JSON per draft; oversize or privacy-refused data is never partially saved. Names and context have no
-plaintext index. Files live under the private user-data `coding-drafts` directory.
-
-**Refresh saved drafts** and **Open** are explicit, inert reads. They start no task, restore no source/command
-permission and send no content to the model. To use edits, choose a folder again for that opened draft and prepare
-an import. A fresh source capture is compared with the saved changes in the fixed trusted worker; unrelated
-current files are preserved and conflicts/unknown or late-changing source refuse import. Only a clean import
-becomes a new private review. Review it, then type a new request; saved request/summary may then go to the model
-as quoted historical context, with all task permissions and required checks established anew. No source folder
-is overwritten and no old SDK session, source identity, task or continuation capability is restored.
-
-**Forget saved draft** and **Forget all saved drafts** revoke corresponding pending reads/imports before erasure
-is acknowledged. They do not delete separately imported reviews or exported copies. **Forget everything** also
-clears those private reviews and drains all draft/import operations. Account changes and quit close decrypted
-views without automatically deleting encrypted drafts; both account/service library and exact credential-holder
-identity must match on Open. Unknown worker/artifact cleanup stays blocked and is reported as incomplete.

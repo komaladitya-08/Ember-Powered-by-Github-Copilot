@@ -4,29 +4,17 @@
 //   as plain Node)
 // and the remote agent into dist/remote: ember-remote.cjs (plain Node, run on computers reached over SSH) and
 // meta.json (esbuild's metafile, which the agent's bundle test checks).
-import { build, buildSync } from "esbuild";
-import { cp, mkdir, rm, writeFile } from "node:fs/promises";
+import { build } from "esbuild";
+import { cp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { stageWindowsNodeToolchainDevelopment } from "./package/windows-node-toolchain-dev.mjs";
 
 const root = new URL("../", import.meta.url);
 const out = new URL("dist/app/", root);
 const remoteOut = new URL("dist/remote/", root);
-// Development Electron uses its own resources directory. The supported Windows coding workflow stages strictly first.
-const windowsNodeDevelopment = stageWindowsNodeToolchainDevelopment({ required: false });
-if (windowsNodeDevelopment.status === "staged" || windowsNodeDevelopment.status === "verified") {
-  console.log(`Pinned Windows coding Node development resources ${windowsNodeDevelopment.status} (${windowsNodeDevelopment.files} files).`);
-}
-// A fixed trusted worker program embedded in the app, with no runtime path/source fallback or project-code loader.
-const privacyWorker = buildSync({ entryPoints: ["app/main/agent/coding-privacy-worker.ts"], absWorkingDir: fileURLToPath(root),
-  bundle: true, platform: "node", format: "cjs", target: "node22", write: false, logLevel: "silent" }).outputFiles[0].text;
-const draftWorker = buildSync({ entryPoints: ["app/main/agent/coding-draft-worker.ts"], absWorkingDir: fileURLToPath(root),
-  bundle: true, platform: "node", format: "cjs", target: "node22", write: false, logLevel: "silent" }).outputFiles[0].text;
-const common = { bundle: true, sourcemap: true, logLevel: "info", absWorkingDir: fileURLToPath(root),
-  define: { __EMBER_CODING_PRIVACY_WORKER_SOURCE__: JSON.stringify(privacyWorker), __EMBER_CODING_DRAFT_WORKER_SOURCE__: JSON.stringify(draftWorker) } };
+const common = { bundle: true, sourcemap: true, logLevel: "info", absWorkingDir: fileURLToPath(root) };
 
-const pages = ["home", "overlay", "handle", "ask", "mic", "desk", "command", "prompt", "vault"];
+const pages = ["home", "overlay", "handle", "ask", "mic", "desk", "command", "prompt", "vault", "code"];
 
 // The remote agent's bundle takes app/remote/capture-stub.ts wherever code imports app/main/perception/capture.ts, so
 // sharp's loader never enters it (§5.2.2). esbuild's own `alias` maps package names only, so this plugin maps the file.
@@ -63,9 +51,6 @@ const remote = build({
 
 await Promise.all([
   remote,
-  // Credential-free Linux guest. Commands enter the private bwrap rootfs through framed stdio only.
-  build({ ...common, entryPoints: ["app/wsl-coding/main.ts"], outfile: "dist/app/wsl-coding.cjs",
-    platform: "node", format: "cjs", target: "node22" }),
   build({
     ...common,
     entryPoints: ["app/main/main.ts"],
@@ -190,6 +175,10 @@ for (const p of pages) {
     await cp(new URL(`app/renderer/${p}/${f}`, root), new URL(`renderer/${p}/${f}`, out)).catch(err => {
       if (!(f === "styles.css" && err.code === "ENOENT")) throw err;
     });
+  }
+  // A page's further stylesheets beside styles.css (the coding window's panel tabs each have one), linked by its index.html.
+  for (const f of await readdir(new URL(`app/renderer/${p}/`, root))) {
+    if (f.endsWith(".css") && f !== "styles.css") await cp(new URL(`app/renderer/${p}/${f}`, root), new URL(`renderer/${p}/${f}`, out));
   }
 }
 // What every page shares: the design tokens and controls (renderer/shared/ember.css), and the typeface they set
