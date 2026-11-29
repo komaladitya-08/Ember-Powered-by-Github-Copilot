@@ -673,6 +673,8 @@ async function firstRunJourney(opts: { off?: readonly FirstRunRow[]; models?: st
     expect(await home.locator("#welcome").getAttribute("data-step")).toBe("consent");
     expect(await home.locator("#w-consent-note").innerText()).toContain("nothing is read, heard or sent");
     // The five rows, each with its own switch, on where it can be turned on here.
+    // A new install's welcome offers the companion's own switch first, off: its rows show once it is on.
+    await home.locator("#w-companion").check();
     await home.locator("#w-row-interactive").waitFor({ state: "visible", timeout: 15_000 });
     const rows: Record<string, { on: boolean; offered: boolean; why: string; words: number }> = {};
     for (const row of FIRST_RUN_ROWS) {
