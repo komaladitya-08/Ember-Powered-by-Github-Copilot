@@ -354,6 +354,30 @@ details.act-line[data-shape="shell"] > summary .act-object { font-family: var(--
 .menu-item:focus-visible { outline: none; background: var(--wash-14); box-shadow: inset 2px 0 0 var(--accent); }
 .menu-item:disabled { opacity: 0.4; cursor: default; }
 
+/* Pickers (picker.ts): a chip showing the value, opening a command list 4px under it, the current choice ticked. */
+.pick-native { display: none; }
+.pick-chip {
+  all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; max-width: 15em; min-height: calc(24px * var(--text-scale));
+  padding: 0 24px 0 10px; border-radius: var(--r-capsule); background: var(--wash-7); box-shadow: inset 0 0 0 1px var(--control-edge);
+  color: var(--label-2); font: var(--type-footnote); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+@media (hover: hover) { .pick-chip:not(:disabled):hover { background: var(--wash-10); color: var(--label); } }
+.pick-chip:focus-visible { box-shadow: inset 0 0 0 1px var(--control-edge), var(--focus-ring); }
+.pick-chip:disabled { opacity: 0.4; cursor: default; }
+.pick-chip[aria-expanded="true"] { color: var(--label); background: var(--wash-10); }
+.pick-pop {
+  position: fixed; z-index: 9; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 220px; max-width: min(360px, calc(100vw - 16px));
+  border-radius: var(--r-md); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--control-edge), 0 8px 24px rgba(0, 0, 0, 0.35); overflow: hidden;
+}
+.pick-filter { box-sizing: border-box; width: 100%; min-height: calc(32px * var(--text-scale)); padding: 0 12px; border: 0; background: transparent; box-shadow: 0 1px 0 var(--separator); font: var(--type-callout); outline: none; }
+.pick-list { list-style: none; margin: 0; padding: 4px; overflow: auto; outline: none; }
+.pick-group { padding: 6px 10px 2px; color: var(--label-2); font: var(--type-caption); font-weight: 600; }
+.pick-opt { display: flex; align-items: center; gap: 8px; min-height: calc(28px * var(--text-scale)); padding: 0 10px; border-radius: var(--r-xs); cursor: pointer; font: var(--type-callout); }
+.pick-opt::before { content: ""; flex: none; width: 12px; height: 12px; }
+.pick-opt[aria-selected="true"]::before { background: var(--accent); -webkit-mask: var(--icon-tick) center / contain no-repeat; }
+.pick-opt.on { background: var(--wash-14); }
+.pick-none { margin: 8px 12px 10px; color: var(--label-2); font: var(--type-footnote); }
+
 /* Editing a message already sent: what sending will do, above the box. */
 .edit-banner { display: grid; gap: 4px; padding: 8px 12px; border-radius: var(--r-md); background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--separator); }
 .edit-lead { margin: 0; font: var(--type-callout); font-weight: 600; overflow-wrap: anywhere; }
@@ -605,7 +629,9 @@ button.capsule:focus-visible, .cap-stop:focus-visible { outline: none; box-shado
   .p-ask { border: 1px solid CanvasText; }
   #side-search, .compose-box, .picker select, .q-edit, .chip, .s-rename { border: 1px solid ButtonText; }
   .icon-btn::before, .menu-btn::before { background: ButtonText; }
-  .menu, .edit-banner, .capsule, .cap-stop { border: 1px solid CanvasText; }
+  .menu, .edit-banner, .capsule, .cap-stop, .pick-pop, .pick-chip { border: 1px solid CanvasText; }
+  .pick-opt.on { outline: 2px solid Highlight; outline-offset: -2px; }
+  .pick-opt[aria-selected="true"]::before { background: CanvasText; }
   .cap-mark { background: CanvasText; }
   .menu-item:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
   .compose-box:has(#composer-text:focus-visible) { outline: 2px solid Highlight; }

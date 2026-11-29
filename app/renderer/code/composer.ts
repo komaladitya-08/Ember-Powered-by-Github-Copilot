@@ -22,6 +22,7 @@ import { EDIT_MESSAGE_EVENT, resendMode, type MessageRef } from "./message-actio
 import { START_WALK, atEdge, promptHistory, step, type HistoryWalk } from "./history";
 import { byId, el, idPart, setText } from "./dom";
 import { primaryKey } from "./palette";
+import { chipPicker } from "./picker";
 import { setDraft, setNote, type CodeState } from "./store";
 
 export interface Composer extends View { focus(): void; insert(text: string): void; attach(): void }
@@ -57,6 +58,8 @@ export function mountComposer(app: CodeApp): Composer {
   agentMode.replaceChildren(...(["interactive", "plan", "autopilot"] as const).map(m => el("option", { value: m, textContent: agentModeName(m) })));
   permission.replaceChildren(...(["manual", "assisted", "allow-all"] as const).map(m => el("option", { value: m, textContent: permissionModeName(m) })));
   popup.setAttribute("aria-label", SUGGESTIONS);
+  // The pickers as chips opening a command list (picker.ts), each mirroring its select.
+  const pickDraws = [chipPicker(model, PICK_MODEL), chipPicker(effort, PICK_EFFORT), chipPicker(agentMode, PICK_AGENT_MODE), chipPicker(permission, PICK_PERMISSIONS)];
 
   let sessionId: string | null = null;
   let attachments: CodeAttachment[] = [];
@@ -416,6 +419,7 @@ export function mountComposer(app: CodeApp): Composer {
       setText(meter.querySelector(".meter-words")!, usageShort(t.usage.currentTokens, t.usage.tokenLimit));
     } else meter.hidden = true;
     drawQueue(s);
+    for (const d of pickDraws) d();
   }
 
   return {

@@ -16,6 +16,7 @@ import {
 } from "./copy";
 import { START_MESSAGE, START_MESSAGE_PLACEHOLDER, startHeading } from "./copy-session";
 import { byId, el, setText } from "./dom";
+import { chipPicker } from "./picker";
 import { setNote, type CodeState } from "./store";
 
 const AGENT_MODES: CodeAgentMode[] = ["interactive", "plan", "autopilot"];
@@ -75,6 +76,9 @@ export function mountStart(app: CodeApp): StartView {
     el("div", { className: "start-notes" }, whereHint, modesHint, modelsNote),
     status);
   root.replaceChildren(el("div", { className: "start-inner" }, title, form));
+  // The pickers as chips opening a command list (picker.ts), each mirroring its select.
+  const pickDraws = ([[project, START_PROJECT], [model, START_MODEL], [effort, START_EFFORT], [agentMode, START_AGENT_MODE], [permission, START_PERMISSIONS], [agent, START_AGENT]] as const).map(([s, l]) => chipPicker(s, l));
+  function redrawPickers(): void { for (const d of pickDraws) d(); }
 
   let starting = false;
   let lastProjects = "";
@@ -94,6 +98,7 @@ export function mountStart(app: CodeApp): StartView {
     setText(baseHint, startBaseHint(p?.branch));
     baseField.hidden = !tree;
     setText(title, startHeading(p?.name));
+    redrawPickers();
   };
   const drawEfforts = (s: CodeState) => {
     const m = s.catalog.models?.find(x => x.id === model.value);
@@ -101,6 +106,7 @@ export function mountStart(app: CodeApp): StartView {
     effort.replaceChildren(el("option", { value: "", textContent: m?.defaultEffort ? `${DEFAULT_EFFORT} (${effortName(m.defaultEffort)})` : DEFAULT_EFFORT }), ...(m?.efforts ?? []).map(e => el("option", { value: e, textContent: effortName(e) })));
     effort.value = m?.efforts.includes(want) ? want : "";
     effort.disabled = !m?.efforts.length;
+    redrawPickers();
   };
   const drawHints = () => setText(modesHint, `${agentModeHint(agentMode.value)} ${permissionModeHint(permission.value)}`);
 
@@ -171,6 +177,7 @@ export function mountStart(app: CodeApp): StartView {
     const note = s.notes[""]?.start ?? "";
     if (note !== (prev?.notes[""]?.start ?? "")) setText(problem, note);
     drawHints();
+    redrawPickers();
   }
 
   return {

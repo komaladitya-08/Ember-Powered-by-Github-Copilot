@@ -92,6 +92,12 @@ export function changesCapsule(files: number, added: number, removed: number, co
 export const REVIEW = "Review";
 export function reviewLabel(files: number): string { return `Review the ${files === 1 ? "change" : `${files.toLocaleString("en-GB")} changed files`} in Changes`; }
 
+// ───── Pickers ─────
+export const PICKER_FILTER = "Filter";
+export const PICKER_NONE = "Nothing matches.";
+/** A picker chip's name: what it chooses and what is chosen ("Model: GPT-5.5"). */
+export function pickerLabel(label: string, value: string): string { return value ? `${label}: ${value}` : label; }
+
 // ───── The sidebar's rows ─────
 export function sessionActions(title: string): string { return `Actions for “${title}”`; }
 export function renameLabel(title: string): string { return `New name for “${title}”`; }
