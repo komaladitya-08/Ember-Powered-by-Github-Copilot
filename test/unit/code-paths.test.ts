@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { codingWorkspace, protectedPath } from "../../app/main/code/paths";
 
-const dir = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ember-code-paths-")));
+const dir = () => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "ember-code-paths-")));
 
 describe("a coding session's project folder", () => {
   it("is taken only absolute, as its real path, and only as a folder", async () => {
