@@ -333,7 +333,7 @@ describe.skipIf(gate)("the coding window's panels and Customise on the real runt
       expect(mock.requests.some(r => r.tools.some(t => /shout/.test(t)))).toBe(true);
       // The model was given the tool's answer, and the transcript has no raw event rows.
       expect(mock.requests.some(r => r.messages.some(m => m.role === "tool" && text(m.content).includes("PANELS")))).toBe(true);
-      expect(await page.locator("#transcript").innerText()).toContain("Used “shout” from “shout”");
+      expect(await page.locator("#transcript").innerText()).toMatch(/Used\s+“shout” from “shout”/);
       expect(await page.locator("#transcript").innerText()).not.toMatch(/Event: (system\.message|session\.mcp_server_removed)/);
 
       step("Isolation: a session's tools reach neither another session's state nor Ember's settings");

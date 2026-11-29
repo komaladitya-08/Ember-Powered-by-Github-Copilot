@@ -66,6 +66,12 @@ async function openRich(viewport = { width: 1280, height: 800 }): Promise<Page &
 }
 const calls = (p: Page) => p.evaluate(() => window.__fake.calls);
 const focusedText = (p: Page) => p.evaluate(() => document.activeElement?.textContent ?? "");
+/** A chip picker as a person uses it: open its chip, then choose the option by the words it shows. */
+async function pick(page: Page, selectId: string, value: string): Promise<void> {
+  const label = await page.locator(`#${selectId}`).evaluate((s, v) => [...(s as HTMLSelectElement).options].find(o => o.value === v)?.textContent ?? "", value);
+  await page.locator(`[data-picker="${selectId}"]`).click();
+  await page.locator(".pick-pop .pick-opt").filter({ hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }).first().click();
+}
 
 describe.skipIf(gate)("the coding window", () => {
   it("lists projects with their sessions, starts a new one in a worktree, and plays a whole session through its requests", async () => {
@@ -84,13 +90,13 @@ describe.skipIf(gate)("the coding window", () => {
     expect(await page.evaluate(() => document.activeElement?.id)).toBe("start-text");
     expect(await page.locator("#start-title").textContent()).toBe("What should Copilot do in “app”?");
     await expect.poll(() => page.locator("#start-model option").allTextContents()).toEqual(["Default model", "GPT-5.5", "Claude Sonnet 5", "GPT-5.4 mini"]);
-    await page.locator("#start-project").selectOption("p-app");
+    await pick(page, "start-project", "p-app");
     await page.getByLabel("In a new worktree").check();
     await page.locator("#start-base").fill("main");
-    await page.locator("#start-model").selectOption("gpt-5.5");
+    await pick(page, "start-model", "gpt-5.5");
     expect(await page.locator("#start-effort option").allTextContents()).toEqual(["Default (Medium)", "Low", "Medium", "High", "Extra high"]);
-    await page.locator("#start-effort").selectOption("high");
-    await page.locator("#start-agent-mode").selectOption("interactive");
+    await pick(page, "start-effort", "high");
+    await pick(page, "start-agent-mode", "interactive");
     // Enter creates the session, then sends what was typed as its first message.
     await page.locator("#start-text").fill("Make sign-in go back to the page people came from");
     await page.locator("#start-text").press("Enter");
@@ -182,7 +188,7 @@ describe.skipIf(gate)("the coding window", () => {
     await page.getByRole("button", { name: "Remove: Also update the changelog" }).click();
     await expect.poll(() => calls(page)).toContain("rpc:session:queue.removeAt");
     // A mode change the SDK didn't apply: the mode in force stays shown, with why.
-    await page.locator("#pick-permissions").selectOption("allow-all");
+    await pick(page, "pick-permissions", "allow-all");
     await expect.poll(() => page.locator("#composer-note").textContent()).toBe(modeRefused("permission", "allow-all", "manual"));
     expect(await page.locator("#pick-permissions").inputValue()).toBe("manual");
     const stop = page.locator("#composer-stop");
