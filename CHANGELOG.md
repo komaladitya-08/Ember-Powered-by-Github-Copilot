@@ -7,6 +7,23 @@ first start, and [README.md](README.md) says what to do and how to install it on
 microphones, speakers and screen readers, and on a real Mac and a real RHEL 8 desktop, are still to come; the automated
 tests don't stand in for them. **Known issues and limits**, at the end, lists what this version doesn't do yet.
 
+### A coding agent first
+
+- **Ember opens as a coding window**: a coding agent on the GitHub Copilot SDK, with the companion as an option.
+  Coding sessions are on from the start; each works in a project folder you add (or a git worktree Ember makes for it)
+  with Copilot's own tools, modes and permission requests, in the sandbox where the computer has one. Closing the
+  window quits Ember while the companion is off (it asks first while a session is still working; on a Mac, Ember stays
+  open as Mac apps do). **Settings…** in the apps menu's entry, the Windows jump list and the Dock opens settings.
+- **First run introduces the coding agent first** and offers the companion with its own switch, off: its listening,
+  screenshots, commands on this computer, memory and Interactive are offered only once you turn it on. “Before Ember
+  starts” says what a coding session does, what it sends and where it is kept, so Ember asks you to agree again.
+- **Forget everything erases coding sessions too**: their history, the worktrees Ember made and its list of your
+  coding projects. A worktree's branch with commits of its own stays in your repository, and Home says so. Signing
+  out only stops sessions.
+- **Retired**: Home's Chats pane (“Chat with Copilot in a folder”), and the isolated-copy coding in Projects (coding
+  folders, private copies, coding reviews, exports and saved coding drafts), which the coding window replaces. Neither
+  was on for anyone.
+
 ### Getting it
 
 - **On RHEL 8, the RPM carries the speech models** (about 220 MB: listening, Ember's voice and Voice Match), so nothing

@@ -535,6 +535,12 @@ export interface AppLifecycle {
   /** darwin: reopening Ember.app (Dock, Finder) emits "activate", not "second-instance": main shows settings then. */
   readonly reopenShowsSettings: boolean;
   /**
+   * Whether closing the app's last window quits it, as each OS's apps do: linux and win32 true (main quits when the
+   * coding window, the app, closes with the companion off: close-code.ts); darwin false (an app stays open, in the
+   * Dock, without windows).
+   */
+  readonly quitsWithLastWindow: boolean;
+  /**
    * How the OS ends the session without will-quit (G10): win32 "session-end" on Ember's windows; darwin powerMonitor
    * "shutdown"; linux "display-gone": a GNOME on Xorg logout ends the X server, Chromium ends its run loop by itself
    * and Electron says "quit" with no will-quit before it (reliability-performance-r1).

@@ -124,6 +124,7 @@ describe("activity lines", () => {
     expect(f.hidden).toBe(40);
     expect(f.tail.split("\n")[0]).toBe("line 46");
     expect(f.tail.split("\n").at(-1)).toBe("line 60");
+    // eslint-disable-next-line no-control-regex -- the colour codes the console-like output strips start with ESC
     expect(foldOutput(lines, true)).toEqual({ head: lines.replace(/\u001b\[\d+m/g, ""), hidden: 0, tail: "" });
     expect(foldOutput("a\nb").hidden).toBe(0);
     expect(moreLines(40)).toBe("… 40 more lines");

@@ -34,7 +34,7 @@ import { useAppNames } from "../../shared/apps";
 import { speakChoice, speakSettings, type SpeakChoice } from "../../shared/speech";
 import type { Settings, SettingsPatch } from "../../main/settings";
 import {
-  dayLabel, entryWords, fixButtonName, fixFailedText, friendlyApp, homePatches, ipcErrorText, memoryDeleteFailedText, MANAGED_ROW, micOffText, missingDefaults, neverLookLabel, progressStep,
+  dayLabel, entryWords, fixButtonName, fixFailedText, forgottenNote, friendlyApp, homePatches, ipcErrorText, memoryDeleteFailedText, MANAGED_ROW, micOffText, missingDefaults, neverLookLabel, progressStep,
   conversationContextLine, rereadsStatusOnFocus, modelLabel, presenceLine, retryMessage, saveFailedText, signInLabel, STARTED_TEXT, tagline, usageLine, voiceFix, voiceFixFailed,
   type HomePatch, type Segment,
 } from "./copy";
@@ -48,7 +48,6 @@ import { ACTIVITY_EARLIER, ACTIVITY_LINES, activityLines, activityNote, activity
 import { ACTIVITY_ENTRIES, ACTIVITY_MAX_ENTRIES } from "../../shared/ipc";
 import { mountProject } from "./project";
 import { mountProjectSessions } from "./project-sessions";
-import { mountProjectCoding } from "./project-coding";
 import { homeConnectionView, ownProviderOffer, taskModelChoices } from "./first-run-copy";
 import { checkState, fixCommand, recheckMessage } from "./welcome-copy";
 import { holdsBack } from "../../shared/setup-attention";
@@ -71,7 +70,6 @@ import { MEMORY_PAGE_SIZE, MEMORY_SOURCES, memoryPage } from "./memory-view";
 import { homeFrameGap } from "./frame-gap";
 import type { TaskEntry } from "../../shared/activity";
 import { STATUS_RETRIES, STATUS_RETRY_MS, statusFence } from "./status-fence";
-import { mountChats } from "./chat";
 
 declare global {
   interface Window { ember: EmberHomeApi }
@@ -195,7 +193,6 @@ function applySettings(s: Settings): void {
   ($("code-on") as HTMLInputElement).checked = s.code.enabled;
   const parts = partsNote(s.companion.enabled, s.code.enabled);
   if ($("parts-note").textContent !== parts) $("parts-note").textContent = parts;
-  chats.settings(s);
   $("conversation-retention").textContent = conversationRetention(s.keepConversation);
   ($("reduce-motion") as HTMLInputElement).checked = s.reduceMotion;
   ($("more-time") as HTMLInputElement).checked = s.moreTime;
@@ -263,8 +260,6 @@ function save(patch: SettingsPatch): Promise<boolean> {
   // Only the Settings main returns after a save counts: anything else (a literal false) is not a saved choice.
   return window.ember.updateSettings(patch).then(r => (r !== null && typeof r === "object" ? true : failed(undefined)), failed);
 }
-// Chats (chat.ts): native Copilot sessions in a folder, dormant until their switch in Projects is on.
-const chats = mountChats({ api: window.emberChat, save });
 
 // ───── The line under the title: recomputed whenever anything it depends on changes ─────
 /** Signed out while the user's own provider's card waits: the host it names, the way on instead of Copilot (integrations-r3-1). */
@@ -671,7 +666,6 @@ function renderAdmin(a: Status["admin"]): void {
     if (to && before && after && words) { before.textContent = words[0]; after.textContent = words[1]; to.remove(); }
   }
   lastAdmin = a;
-  chats.admin(a);
   if (agent) renderAgent(agent);
   renderRecipient();
   renderTagline();
@@ -924,7 +918,7 @@ function renderTaskReasoning(): void {
 }
 
 const projectReady = mountProject();
-mountProjectSessions(mountProjectCoding());
+mountProjectSessions();
 function renderAgent(a: AgentStatus | null): void {
   if (!a) return;
   // Connected again after a send was refused for want of a connection: its reason no longer holds (reliability-c7-2).
@@ -2075,8 +2069,11 @@ async function deleteMemory(button: HTMLButtonElement, remove: () => Promise<unk
   if (button.getAttribute("aria-disabled") === "true") return;
   button.setAttribute("aria-disabled", "true");
   $("memory-error").textContent = "";
-  try { await remove(); }
-  catch (err) { $("memory-error").textContent = memoryDeleteFailedText(err); }
+  try {
+    // Forget everything's own note (coding branches kept for their work), main's sentence as it is.
+    const note = forgottenNote(await remove());
+    if (note) $("memory-error").textContent = note;
+  } catch (err) { $("memory-error").textContent = memoryDeleteFailedText(err); }
   finally { button.removeAttribute("aria-disabled"); }
 }
 // Forget everything's question opens: an earlier Forget's failure is no longer what is being asked about (memory-r7-4).
@@ -2852,7 +2849,6 @@ function renderVoice(v: VoiceStatus): void {
   speakLive.hold(micHeld(v));
   naturalLive.hold(micHeld(v));
   holdTaskNews(micHeld(v));
-  chats.hold(micHeld(v));
   renderVoiceFix();
   const text = heardThrough(v.detail && v.state === "error" ? `${VOICE_TEXT.error}: ${v.detail}` : v.detail ?? VOICE_TEXT[v.state] ?? v.state, v.state, v.detail, v.micLabel);
   $("voice-text").textContent = text;

@@ -4974,3 +4974,43 @@ each a `CodeHub.dispatch` as `companion`, which the hub holds by actor: no answe
 or forking, no RPC, 20 commands a minute. A request waiting is announced in Ember's words, never answered by voice.
 Departure: dictation in the coding window's composer is not built (CODING-APP.md §7). No `CONSENT_VERSION` bump:
 nothing new is read, sent or kept (a session's words reach the conductor on the same service, on the user's request).
+
+### Coding agent by default (28 November 2026)
+
+Owner decision of 28 November 2026: "please make the coding agent first by making it default, because currently there
+are no users who are using this app, so there is no issue", with step 6 of docs/CODING-APP.md ("Retire what this
+replaces") done with it. There are no users, so retired features owe no migration of old data, and nothing is deleted
+from a user's disk at start-up.
+
+- **The isolated-copy coding path is retired.** The conductor's `start_coding` and `start_mixed`, the host's scoped
+  coding (private copies of a project folder, the file-only and Node-only Windows backends, the WSL coding guest and
+  its public npm dependencies, coding reviews, exports, continuations and encrypted coding drafts), Home's Coding
+  folder & results and Coding workspace groups, their IPC, workflows (coding-boundary, the experimental Windows ones,
+  windows-node-product, windows-node-toolchain-assets, wsl-coding-home, wsl-coding-product,
+  windows-coding-draft-product), scripts, fixtures, tests and design notes. It had never been on for anyone
+  (`codingAvailable()` was false, and its Windows product never passed qualification). Coding work is the coding
+  window's (docs/CODING-APP.md), which the companion reaches through its seven coding-session tools. Kept: the
+  conductor and workers, `run_command` and its classifier (its direct-Node path, which only the retired host used, is
+  left in place), SSH and WSL targets, Home's Projects for the companion's project sessions, selected-file Project work
+  and project commands. Consent 14 and 15 had their lines only for the retired path (`RETIRED_CONSENT_CHANGES`).
+  The Windows release zip is the `windows` job's again.
+- **Home's native chats are retired.** `settings.chat.native`, Home's Chats pane and its switch in Projects,
+  `window.emberChat` and `CHAT_IPC`, the `chat` audit event and kill-switch part, and app/main/agent/chat-*.ts with the
+  native coding session they were built on (coding-session.ts, coding-completion.ts, coding-runtime.ts). What the
+  coding layer still used moved into app/main/code/: the permission choices and their runtime results (permission.ts),
+  the organisation's policy as managed settings (policy.ts), the project-folder and protected-path checks (paths.ts)
+  and the tokenless runtime's options (runtime-options.ts). Step 1 of "Copilot SDK first" above lands as the coding
+  window instead (docs/CODING-APP.md); consent 16's line went with it.
+- **Forget everything erases coding sessions.** It stops every session, deletes each the coding runtime keeps
+  (`deleteSession`) and what is left of them in the state folder, removes the worktrees Ember made with their `ember/*`
+  branches where those hold no commit of their own (otherwise the branch stays and Home says so), and empties the index
+  (app/main/code/forget.ts). A part that fails is named, and Forget again retries. Sign-out and an account change only
+  stop and let sessions go, as before.
+- **Coding sessions are on by default, and the coding window is the app.** `settings.code.enabled` defaults to on (a
+  file that says off keeps it off). A start by hand, a second start and the end of first run open the coding window;
+  Home opens as settings from Customise, the settings shortcut, the launchers' new **Settings…** entry
+  (`--show-settings`) or where setup needs it. With the companion off, closing the coding window quits Ember on Linux
+  and Windows (the platform's `quitsWithLastWindow`; macOS apps stay open), asking once first while a session works.
+  First run introduces the coding agent first and offers the companion with its own switch, off for a new user, its
+  rows only once it is on. Consent 17: "Before Ember starts" now opens with what a coding session reads, runs, sends
+  and keeps, and where, and its window-reading line is the companion's.

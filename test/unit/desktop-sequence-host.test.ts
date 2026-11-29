@@ -137,7 +137,7 @@ it("starts each named session only after a successful predecessor's disposal and
   expect(first.disposed).toBe(true);
   expect(s.workers[1].spec).toMatchObject({ goal: steps[1].goal, userWords: originalWords, handoffSummary: "Found the home page." });
   expect(s.workers[1].spec.deferHandoff).not.toBe(true);
-  expect(s.workers.every(w => w.spec.codingWorkspace === undefined)).toBe(true);
+
   expect(s.host.projectSessionsState().projects.find(p => p.id === projectId)?.sessions.map(row => row.title)).toEqual(steps.map(step => step.name));
 });
 

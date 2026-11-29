@@ -18,7 +18,7 @@ import { COMPANION_REFUSALS, type CompanionWords } from "../../app/main/code/com
 import { SessionIndex, indexFile } from "../../app/main/code/session-index";
 import { gitRunner } from "../../app/main/code/workspaces";
 import { KillSwitch } from "../../app/main/agent/killswitch";
-import type { ChatPolicy } from "../../app/main/agent/chat-policy";
+import type { ChatPolicy } from "../../app/main/code/policy";
 import type { AuditEntry } from "../../app/main/policy/audit";
 import { CODE_KEPT, CODE_LIMITS, type CodeEventEnvelope, type CodePendingRequest, type CodeRequestKind, type CodeSessionRow } from "../../app/shared/code";
 import { REAL } from "../fixtures/code-window/real-shapes";

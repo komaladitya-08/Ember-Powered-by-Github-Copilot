@@ -19,7 +19,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { CopilotClient, type CopilotClientOptions } from "@github/copilot-sdk";
-import { codingRuntimeOptions } from "../agent/coding-runtime";
+import { codingRuntimeOptions } from "./runtime-options";
 import { redactingClient, type ModelRedactor } from "../agent/redacting-client";
 import { settleCodeState } from "./state";
 

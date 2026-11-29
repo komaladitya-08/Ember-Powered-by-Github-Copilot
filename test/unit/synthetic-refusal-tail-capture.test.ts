@@ -220,5 +220,5 @@ it("removing only the declared diagnostic hooks recovers the entire original voi
   expect(start).toBeGreaterThan(0); expect(end).toBeGreaterThan(start); workflow = workflow.slice(0, start) + workflow.slice(end);
   const speech = "      - name: Speech on RHEL 8's glibc, on both builds (WebAssembly, then sherpa-onnx's C API, which the packages use)\n";
   workflow = workflow.replace(speech + "        id: speech\n", speech).replace('          EMBER_SYNTHETIC_TAIL_CAPTURE: "1"\n', "");
-  expect(sha256(workflow)).toBe("9f2a84a7f2c0996aa65bece5522dd5e42cfdee03acd027b91355d8e2c86af0a8");
+  expect(sha256(workflow)).toBe("f822143bc8b00665f72cb01f92bc5b52ebd03cbfc2bce8abadd4a0a4a8c3af3a");
 });

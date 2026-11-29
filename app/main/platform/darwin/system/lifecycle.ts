@@ -18,6 +18,7 @@ export function darwinLifecycle(d: { app: Pick<AppLike, "focus">; systemPreferen
     },
     appMenu: true,
     reopenShowsSettings: true,
+    quitsWithLastWindow: false,
     sessionEnd: "power-monitor-shutdown",
     focusOwnApp() {
       d.app.focus({ steal: true });

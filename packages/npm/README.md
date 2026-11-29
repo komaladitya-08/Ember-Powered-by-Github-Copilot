@@ -1,7 +1,7 @@
 # ember-copilot
 
-Install [Ember](https://github.com/komaladitya-08/Ember-Powered-by-Github-Copilot), the cursor-companion agent powered
-by the GitHub Copilot SDK, from npm.
+Install [Ember](https://github.com/komaladitya-08/Ember-Powered-by-Github-Copilot), a coding agent with an optional
+companion, powered by the GitHub Copilot SDK, from npm.
 
 > **Beta, unsigned.** The Windows build has no code-signing certificate (SmartScreen may warn the first time), the
 > macOS builds are only ad-hoc signed (not notarized), and the Linux build is an AppImage. Use it if you're comfortable

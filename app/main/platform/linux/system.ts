@@ -159,6 +159,7 @@ export function linuxSystem(deps: PlatformDeps, io: LinuxSystemIO = {}): SystemP
       ensureShortcut() { /* only Windows' toasts need a Start Menu shortcut */ },
       appMenu: false,
       reopenShowsSettings: false,
+      quitsWithLastWindow: true,
       // Logging out of GNOME on Xorg ends the X server under Ember: Electron quits by itself (no will-quit).
       sessionEnd: "display-gone",
       watchDisplay: ended => watchDisplayGone(ended),

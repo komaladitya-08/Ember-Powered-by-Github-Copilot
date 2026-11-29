@@ -14,7 +14,7 @@ import { CodeHub, type CodeHubDeps } from "../../app/main/code/hub";
 import { CODE_REFUSALS } from "../../app/main/code/guards";
 import { exportName, transcriptMarkdown } from "../../app/main/code/export";
 import { SessionIndex, indexFile } from "../../app/main/code/session-index";
-import type { ChatPolicy } from "../../app/main/agent/chat-policy";
+import type { ChatPolicy } from "../../app/main/code/policy";
 import type { AuditEntry } from "../../app/main/policy/audit";
 import { bytesWords, handoffDraft, pruneQuestion } from "../../app/renderer/code/copy-storage";
 import { daysFrom, sizesFrom } from "../../app/renderer/code/customise-storage";

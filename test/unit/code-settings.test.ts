@@ -16,7 +16,7 @@ import { CODE_REFUSALS } from "../../app/main/code/guards";
 import { CODE_ARGS } from "../../app/main/code/ipc";
 import { SessionIndex, indexFile } from "../../app/main/code/session-index";
 import { setupConfig } from "../../app/main/code/session-runtime";
-import type { ChatPolicy } from "../../app/main/agent/chat-policy";
+import type { ChatPolicy } from "../../app/main/code/policy";
 import type { AuditEntry } from "../../app/main/policy/audit";
 
 const OPEN: ChatPolicy = { managedSettings: {}, permissionModes: ["manual", "assisted", "allow-all"], standing: true };

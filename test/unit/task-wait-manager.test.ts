@@ -7,15 +7,14 @@ const quiet: Logger = { debug() {}, info() {}, warn() {}, error() {}, child() { 
 const managers: TaskManager[] = [];
 afterEach(() => { for (const manager of managers.splice(0)) manager.close(); });
 function deferred<T>() { let resolve!: (value: T) => void, reject!: (error: unknown) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
-function setup(options: { handoff?: boolean | "missing" | "throw"; cleanup?: boolean | "missing" | "throw"; result?: WorkerResult; coding?: boolean; deferredHandoff?: boolean; maxRunning?: number } = {}) {
+function setup(options: { handoff?: boolean | "missing" | "throw"; cleanup?: boolean | "missing" | "throw"; result?: WorkerResult; deferredHandoff?: boolean; maxRunning?: number } = {}) {
   const execution = deferred<WorkerResult>(), disposal = deferred<void>(); let witness = false;
   const worker: WorkerLike = { run: () => execution.promise, dispose: () => disposal.promise, steer: async () => true, sessionId: null,
     ...(options.cleanup === "missing" ? {} : { cleanupComplete: () => { if (options.cleanup === "throw") throw new Error("private cleanup witness error"); return witness && options.cleanup !== false; } }),
     ...(options.handoff === "missing" ? {} : { handoffSafe: () => { if (options.handoff === "throw") throw new Error("private witness error"); return witness && options.handoff !== false; } }) };
   const manager = new TaskManager({ log: quiet, makeWorker: () => worker, currentWindow: () => null, setCards() {}, deleteSession: async () => undefined, maxRunning: options.maxRunning });
   managers.push(manager);
-  const task = manager.start("Synthetic delegated task", { ...(options.deferredHandoff ? { deferHandoff: true } : {}),
-    ...(options.coding ? { codingWorkspace: { path: "/source", current: () => true } } : {}) });
+  const task = manager.start("Synthetic delegated task", { ...(options.deferredHandoff ? { deferHandoff: true } : {}) });
   const wait = () => waitForTaskSettlement({ ids: [task.id], timeoutMs: 1000, current: () => true,
     snapshot: () => [manager.observeSettlement(task)], subscribe: callback => manager.subscribeSettlement(callback) });
   return { manager, task, execution, disposal, wait, finish() { execution.resolve(options.result ?? { success: true, summary: "Observed result" }); },
@@ -40,8 +39,8 @@ it("keeps failed disposal unknown even though its ordinary card already says don
   const value = setup(); value.finish(); await vi.waitFor(() => expect(value.task.status).toBe("done")); value.disposal.reject(new Error("private disposal failure"));
   expect(await value.wait()).toMatchObject({ dependentSuccess: false, tasks: [{ status: "done", cleanup: "unknown", handoffSafe: false }] });
 });
-it.each(["coding", "deferred"])("observes %s settlement only after actual disposal and the existing finish boundary", async kind => {
-  const value = setup({ coding: kind === "coding", deferredHandoff: kind === "deferred" }); value.finish();
+it("observes deferred settlement only after actual disposal and the existing finish boundary", async () => {
+  const value = setup({ deferredHandoff: true }); value.finish();
   await Promise.resolve(); await Promise.resolve(); expect(value.task.status).toBe("running"); expect(value.manager.observeSettlement(value.task).cleanup).toBe("pending");
   value.dispose(); expect(await value.wait()).toMatchObject({ dependentSuccess: true, tasks: [{ status: "done", cleanup: "complete", handoffSafe: true }] });
 });

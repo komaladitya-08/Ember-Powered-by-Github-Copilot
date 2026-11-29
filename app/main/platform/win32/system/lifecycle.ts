@@ -70,6 +70,7 @@ export function win32Lifecycle(d: ShortcutDeps): AppLifecycle {
     ensureShortcut: () => ensureShortcut(d),
     appMenu: false,
     reopenShowsSettings: false,
+    quitsWithLastWindow: true,
     sessionEnd: "window-session-end",
     focusOwnApp() { /* Windows activates Ember's windows through the input backend (activateOwnWithInput) */ },
     activateOwnWithInput: true,

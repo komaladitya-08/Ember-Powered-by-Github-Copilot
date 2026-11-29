@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { USER_PROVIDER_NO_MODEL } from "../../app/main/agent/host";
 import { DEFAULT_SETTINGS } from "../../app/main/settings";
 import { AGREE_ARM_MS } from "../../app/shared/provider";
-import { CONSENT_VERSION } from "../../app/shared/consent";
+import { CONSENT_CHANGES, CONSENT_VERSION } from "../../app/shared/consent";
 import { commandsConsent } from "../../app/main/targets/consent";
 import { AUTONOMY_CONSENT_TEXT, MEMORY_CONSENT_TEXT, SCREEN_IMAGES_TEXT, memoryTroubleText } from "../../app/renderer/home/copy";
 import { keptModeLine } from "../../app/renderer/home/welcome-copy";
@@ -48,7 +48,7 @@ const ALL_ROWS = ["commands", "memory", "voice", "screenshots", "interactive"].m
 
 /** `holdProvider`: main's provider state isn't answered until the test does (`providerState` in __frPend). */
 /** `keyFails`: main can't keep a key (a full disk): saveKey and adopt with a key refuse, as main does. */
-interface Seed { keyFails?: boolean; holdProvider?: boolean; consent?: number; firstRun?: { rows: unknown[]; commands: unknown }; agreeDone?: { ok: boolean; failed: string[] }; admin?: Record<string, unknown>; agent?: Record<string, unknown>; checks?: unknown[]; providerState?: Record<string, unknown>; noBridge?: boolean; slowAgree?: boolean; failOff?: boolean; home?: boolean; provider?: Record<string, unknown>; liveState?: boolean; viewport?: { width: number; height: number } }
+interface Seed { keyFails?: boolean; holdProvider?: boolean; consent?: number; firstRun?: { rows: unknown[]; commands: unknown; companion?: boolean }; agreeDone?: { ok: boolean; failed: string[] }; admin?: Record<string, unknown>; agent?: Record<string, unknown>; checks?: unknown[]; providerState?: Record<string, unknown>; noBridge?: boolean; slowAgree?: boolean; failOff?: boolean; home?: boolean; provider?: Record<string, unknown>; liveState?: boolean; viewport?: { width: number; height: number } }
 
 let browser: Browser;
 let server: http.Server;
@@ -115,8 +115,9 @@ async function open(seed: Seed = {}): Promise<Page> {
       };
       if (name === "firstRunView") return async () => (window.__frState.settings.consent as { version: number }).version >= version ? { rows: [], commands: null } : firstRun;
       // As main: the consent first, then the rows (here only the call is recorded), then the settings it kept.
-      if (name === "agreeFirstRun") return async (choice: unknown, sha: unknown) => {
+      if (name === "agreeFirstRun") return async (choice: unknown, sha: unknown, companion: unknown) => {
         window.__frCalls.push(`agreeFirstRun:${JSON.stringify(choice)}:${String(sha)}`);
+        if (companion === true) window.__frCalls.push("agreeFirstRun:companion");
         if (!agreeDone.ok) return agreeDone;
         window.__frState.settings.consent = { version, at: "2026-11-13T12:00:00Z" };
         window.__frEmit("onSettingsChanged", copy(window.__frState.settings));
@@ -1946,7 +1947,7 @@ describe.skipIf(gate)("first run: connection, own provider and models (FE #2–#
     expect(await p.locator("#w-count").innerText()).toBe("Step 2 of 6");
     expect(await p.locator("#w-changes").isVisible()).toBe(true);
     const changed = await p.locator("#w-changes-list li").allInnerTexts();
-    expect(changed).toHaveLength(10);
+    expect(changed).toHaveLength(8);
     expect(changed[0]).toContain("“Keep my recent conversation”");
     // Version 8 (owner decision of 2026-11-12): anyone near the computer can answer Ember's questions by voice.
     expect(changed[1]).toContain("anyone near the computer can answer it by voice");
@@ -1960,16 +1961,13 @@ describe.skipIf(gate)("first run: connection, own provider and models (FE #2–#
     expect(changed[5]).toBe("In Interactive, I ask before a dangerous command even when you asked for it.");
     // Version 13: project checkpoints are explicit, encrypted and never resume work automatically.
     expect(changed[6]).toBe("If you choose Save projects, I encrypt project names, goals and session outcomes on this computer until you choose Forget saved projects or Forget everything. Opening a checkpoint never resumes work.");
-    // Version 14: coding copies/sends and full-file export retention are agreed before coding can start.
-    expect(changed[7]).toBe("When you ask for coding work, I copy the project folder you chose and may send requested files and command output to your model, leaving the original unchanged. Exports keep all captured files, including unchanged files, until you remove them. Private copies I can't verify as removed may remain and block new coding work.");
-    // Version 15: explicit encrypted drafts, historical context and separately enabled exact public dependency sets.
-    expect(changed[8]).toBe("If you choose Save coding draft, I encrypt complete captured files, the last request and summary, and historical check outcomes on this computer until you forget the draft or choose Forget everything. Opening a saved draft never resumes work. Using its edits requires a newly chosen folder, a new import review and a new request. When you start a new request from an imported draft, its saved request and summary may go to your connected model as historical context. If you separately enable public dependencies for a WSL coding project, I may send its locked public npm package names and versions to registry.npmjs.org after the normal approval decision for that exact set. I send no project files or private registry credentials there, and commands remain offline.");
-    // Version 16: native chats in a folder, only once their switch is on, and the chats kept between runs.
-    expect(changed[9]).toBe("If you turn on “Chat with Copilot in a folder” in Projects, a chat can read and change files in the folder you choose and run commands there, asking first as its permission mode says, and what it reads goes to your model service. I keep those chats on this computer so you can open them again after I restart.");
+    // Versions 14 to 16 were for features since retired; 17: the coding agent first, coding sessions on (2026-11-28).
+    expect(changed[7]).toBe(CONSENT_CHANGES[17]);
+    expect(changed[7]).toContain("coding sessions are on");
     expect(await p.locator(".w-row").evaluateAll(rows => rows.map(r => (r as HTMLElement).dataset.row))).toEqual(["interactive"]);
     expect(await p.locator("#w-row-interactive").isChecked()).toBe(true);
     // The usual points and the full text are still there; nothing goes on until Agree is saved.
-    expect(await p.locator("#w-points li").count()).toBe(5);
+    expect(await p.locator("#w-points li").count()).toBe(6);
     expect(await next(p).innerText()).toBe("Agree and continue");
     // Agree takes a press once it has been on screen a moment (first-run-c1-1).
     await p.waitForTimeout(AGREE_ARM_MS + 100);
@@ -2016,7 +2014,7 @@ describe.skipIf(gate)("first run: connection, own provider and models (FE #2–#
     // A returning user after a consent bump: Ember isn't connected yet (nothing is, before the consent).
     const p = await open({ consent: 6, provider: own, providerState: inForce });
     expect(await p.locator("#w-title").innerText()).toBe("What's changed since you last agreed");
-    await expect.poll(() => send(p)).toBe("When you ask something, your request and what I read go to your own model provider (api.example.com). Nothing is sent before you ask. For coding, I use a private copy of the project folder you choose; requested files and command output may go to the connected model. Your original files stay unchanged. When you start a new request from an imported draft, its saved request and summary may go to your connected model as historical context. If you separately enable public dependencies for a WSL coding project, I may send its locked public npm package names and versions to registry.npmjs.org after the normal approval decision for that exact set. I send no project files or private registry credentials there, and commands remain offline.");
+    await expect.poll(() => send(p)).toBe("When you ask something, your request and what I read go to your own model provider (api.example.com). Nothing is sent before you ask.");
     expect(await full(p)).toBe("your own model provider (api.example.com)");
     expect(await send(p)).not.toContain("Copilot");
     // Agreed, and Back to the consent from the sign-in step: the same recipient.
@@ -2251,6 +2249,39 @@ describe.skipIf(gate)("first run's one agreement (owner decision of 2026-11-12)"
     await p.keyboard.press("Enter");
     await expect.poll(() => p.locator("#w-title").innerText()).toBe("Sign in to GitHub");
     expect((await calls(p)).filter(c => c.startsWith("agreeFirstRun:"))).toEqual([`agreeFirstRun:${ON({ memory: false })}:${CARD.sha256}`]);
+    expect((p as Page & { errors: string[] }).errors).toEqual([]);
+  }, 30_000);
+
+  it("offers someone new the companion's own switch, off, with its rows only once it is on, and agrees to what was left (docs/CODING-APP.md §5)", async () => {
+    const p = await open({ consent: 0, firstRun: { rows: ALL_ROWS, commands: { title: CARD.title, body: CARD.body, sha256: CARD.sha256 }, companion: true } });
+    await toConsent(p);
+    const companion = p.getByRole("switch", { name: "Turn on the companion too" });
+    expect(await companion.isChecked()).toBe(false);
+    expect(await p.locator("#w-rows-h").innerText()).toBe("The companion, if you want it");
+    expect(await p.locator("#w-rows-list").isVisible()).toBe(false);
+    expect(await p.locator("#w-companion-text").innerText()).toContain("A character beside your cursor");
+    if (SHOTS) {
+      fs.mkdirSync(SHOTS, { recursive: true });
+      for (const scheme of ["light", "dark"] as const) {
+        await p.emulateMedia({ colorScheme: scheme });
+        await p.screenshot({ path: path.join(SHOTS, `first-run-companion-off-${scheme}.png`), fullPage: true });
+      }
+      await p.emulateMedia({ colorScheme: "light" });
+    }
+    // Switched on: the rows come, each on as before, under the usual heading.
+    await companion.check();
+    await expect.poll(() => p.locator("#w-rows-list").isVisible()).toBe(true);
+    expect(await p.locator("#w-rows-h").innerText()).toBe("What I'll turn on when you agree");
+    expect(await p.getByRole("switch", { name: "Remember what you tell me (memory)" }).isChecked()).toBe(true);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, "first-run-companion-on-light.png"), fullPage: true });
+    // And off again: agreeing then turns on none of them.
+    await companion.uncheck();
+    await expect.poll(() => p.locator("#w-rows-list").isVisible()).toBe(false);
+    await p.waitForTimeout(700);
+    await next(p).click();
+    await expect.poll(() => p.locator("#w-title").innerText()).toBe("Sign in to GitHub");
+    const sent = (await calls(p)).filter(c => c.startsWith("agreeFirstRun:"));
+    expect(sent).toEqual([`agreeFirstRun:${JSON.stringify({ commands: false, memory: false, voice: false, screenshots: false, interactive: false })}:null`]);
     expect((p as Page & { errors: string[] }).errors).toEqual([]);
   }, 30_000);
 

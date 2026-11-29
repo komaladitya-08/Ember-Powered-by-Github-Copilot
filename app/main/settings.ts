@@ -323,15 +323,12 @@ export const SettingsSchema = z.object({
       .default({ interactive: { version: 0, at: null }, assisted: { version: 0, at: null }, autopilot: { version: 0, at: null } }),
   }).default({ mode: "interactive", consent: { interactive: { version: 0, at: null }, assisted: { version: 0, at: null }, autopilot: { version: 0, at: null } } }),
   /**
-   * Native chat sessions (app/main/agent/chat-sessions.ts): Copilot SDK sessions in a folder of the user's with the
-   * SDK's own tools and permissions. Dormant until `native` is on: nothing is offered or started before.
-   */
-  chat: z.object({ native: z.boolean().default(false) }).default({ native: false }),
-  /**
    * Ember as a coding agent (docs/CODING-APP.md; app/main/code/): coding sessions on the Copilot SDK in its full
-   * Copilot mode. Dormant until `enabled` is on: no coding runtime is started and the coding window's channels refuse.
+   * Copilot mode, and the coding window as the app. On by default (owner decision of 28 November 2026: "make the coding
+   * agent first by making it default"), for a new settings file and an existing one alike; a file that says off keeps
+   * it off. Off: no coding runtime is started and the coding window's channels refuse.
    */
-  code: z.object({ enabled: z.boolean().default(false) }).default({ enabled: false }),
+  code: z.object({ enabled: z.boolean().default(true) }).default({ enabled: true }),
   /**
    * The companion (docs/CODING-APP.md §5): the character beside the cursor, the ask box, voice, the conversation and
    * its tasks in the user's apps. Off for a new install, on for an existing user (`migrateCompanion`). Off, none of

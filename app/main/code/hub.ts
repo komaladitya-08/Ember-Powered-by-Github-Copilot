@@ -5,7 +5,7 @@
  *
  * What it holds whatever the SDK allows (§3 "Guards"), each failing closed: nothing starts, is read from the runtime or
  * is sent before consent (`hasConsent`), or while the feature is off (`settings.code.enabled`); the organisation's
- * policy can only tighten (chat-policy.ts: none at all under LOCKDOWN or with acting off, a mode it forbids refused
+ * policy can only tighten (policy.ts: none at all under LOCKDOWN or with acting off, a mode it forbids refused
  * with the mode that stays); nothing starts or is sent after a vault fill until Ember restarts; Stop (the kill
  * switch's "code" part) aborts every turn and background agent and refuses every request waiting; sign-out or another
  * account stops and lets go of every session; a window's RPC call passes the allow-list and the guards (guards.ts);
@@ -28,10 +28,10 @@ import { CODE_IPC, CODE_LIMITS, linkRefusal } from "../../shared/code";
 import type { AuditEntry } from "../policy/audit";
 import type { EmberPlace } from "../policy/ember-paths";
 import type { StopPart } from "../agent/killswitch";
-import type { ChatPolicy } from "../agent/chat-policy";
+import type { ChatPolicy } from "./policy";
 import type { ModelRedactor } from "../agent/redacting-client";
 import { friendlyError, type ServiceKind } from "../agent/presenter";
-import { protectedPath } from "../agent/coding-session";
+import { protectedPath } from "./paths";
 import { boundData, EventLog, eventRedactor } from "./events";
 import { CODE_REFUSALS, isInside, reachesEmberData, refuse, rpcFailure, rpcRefusal } from "./guards";
 import { FolderPathRefused, listFolder, readFolderFile } from "./folder";
@@ -47,6 +47,7 @@ import { SessionIndex, indexFile, type IndexSession } from "./session-index";
 import { CodeUnavailable, SessionRuntime, readPersistedHistory, rpcFn, sessionStateDir, type CodeAccess, type CodeSandbox, type SessionRuntimeOptions } from "./session-runtime";
 import { exportName, transcriptMarkdown } from "./export";
 import { FolderRefused, createWorktree, forkWorktree, gitFacts, gitRunner, removeWorktree, usableFolder, type GitRunner } from "./workspaces";
+import { forgetCodeSessions, type CodeForgetResult } from "./forget";
 
 /** Every command the hub takes, by the window's channel names (CODE_IPC). */
 export type CodeCommand =
@@ -1112,6 +1113,24 @@ export class CodeHub {
     await this.dispose();
   }
 
+  /**
+   * Forget everything (main's memoryForgetAll, never sign-out): every session stops and is let go, then what Ember
+   * keeps of them is erased (forget.ts: the runtime's sessions, the state folder's, the worktrees, the index). Never
+   * rejects; the result names what couldn't be erased.
+   */
+  async forgetAll(): Promise<CodeForgetResult> {
+    try { await this.stopAll(); } catch (err) { this.d.log?.warn("code.stop_failed", { err: err instanceof Error ? err.name : "unknown" }); }
+    const open = [...this.sessions.values()];
+    this.sessions.clear();
+    await Promise.all(open.map(s => s.close().catch(() => undefined)));
+    const ids = this.index.sessionIds();
+    const result = await forgetCodeSessions({ index: this.index, client: () => this.d.client(), git: this.git, codeDir: codeDir(this.d.userData), runtimeHome: this.d.runtimeHome(), ...(this.d.log ? { log: this.d.log } : {}) });
+    for (const m of [this.logs, this.watchers, this.unread, this.offered, this.looking] as Map<string, unknown>[]) m.clear();
+    for (const id of ids) this.d.emit(CODE_IPC.row, { removed: id });
+    this.record(null, { phase: "forget", failed: result.failed, keptBranches: result.keptBranches });
+    return result;
+  }
+
   /** Lets every session go (what the runtime keeps on disk stays), keeping the unread counts in the index. */
   async dispose(): Promise<void> {
     const all = [...this.sessions.entries()];
@@ -1124,6 +1143,11 @@ export class CodeHub {
       if (row) this.d.emit(CODE_IPC.row, row);
     }));
     await this.index.flushed();
+  }
+
+  /** How many open sessions have a turn under way (main asks before quitting as the coding window closes). */
+  working(): number {
+    return [...this.sessions.values()].filter(s => !s.closed && s.busy).length;
   }
 
   /** The requests waiting in every open session (for the companion's "what is waiting"). */

@@ -523,7 +523,7 @@ describe("voice, privacy, clipboard and lifecycle", () => {
     for (const app of ["firewall-config", "gnome-shell", "gedit"]) expect(s.privacy.isPromptWindow?.({ app }), app).toBe(false);
     expect(s.clipboardFormats).toBe(CLIPBOARD_FORMATS.linux);
     const l = s.lifecycle;
-    expect({ ...l, ensureShortcut: undefined, focusOwnApp: undefined, watchDisplay: undefined }).toEqual({ appUserModelId: null, appMenu: false, reopenShowsSettings: false,
+    expect({ ...l, ensureShortcut: undefined, focusOwnApp: undefined, watchDisplay: undefined }).toEqual({ appUserModelId: null, appMenu: false, reopenShowsSettings: false, quitsWithLastWindow: true,
       sessionEnd: "display-gone", activateOwnWithInput: true, activateForAsk: true, ensureShortcut: undefined, focusOwnApp: undefined, watchDisplay: undefined });
     expect(l.watchDisplay).toBeTypeOf("function");
     expect(l.askMicrophone).toBeUndefined();

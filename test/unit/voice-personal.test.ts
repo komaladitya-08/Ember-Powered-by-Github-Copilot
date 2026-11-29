@@ -760,7 +760,7 @@ describe("main's wiring of voice personalisation (main.ts source)", () => {
     expect(accountChangedStart).toBeGreaterThan(0);
     expect(accountChangedEnd).toBeGreaterThan(accountChangedStart);
     const accountChanged = MAIN.slice(accountChangedStart, accountChangedEnd).replace(/\s+/g, " ");
-    expect(accountChanged).toContain('onAccountChanged: () => { askHistory = []; forgetSessionWords(); forgetProject("all"); void forgetCoding()');
+    expect(accountChanged).toContain('onAccountChanged: () => { askHistory = []; forgetSessionWords(); forgetProject("all");');
     const signOut = MAIN.slice(MAIN.indexOf("ipcMain.handle(IPC.signOut,"), MAIN.indexOf("ipcMain.handle(IPC.cancelSignIn,"));
     expect(signOut).toContain("askHistory = [];\n            forgetSessionWords();");
     const forgetAll = MAIN.slice(MAIN.indexOf("ipcMain.handle(IPC.memoryForgetAll,"), MAIN.indexOf("ipcMain.handle(IPC.memoryIntroduce,"));

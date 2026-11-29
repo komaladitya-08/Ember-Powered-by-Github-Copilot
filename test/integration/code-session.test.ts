@@ -13,7 +13,7 @@ import path from "node:path";
 import { startMockLlm } from "../mock-llm/server.mjs";
 import { locateRuntime, runtimeFor } from "../../app/main/agent/runtime";
 import { KillSwitch } from "../../app/main/agent/killswitch";
-import type { ChatPolicy } from "../../app/main/agent/chat-policy";
+import type { ChatPolicy } from "../../app/main/code/policy";
 import { AuditLog } from "../../app/main/policy/audit";
 import { CopilotClient } from "@github/copilot-sdk";
 import { CodeRuntime, codeClientOptions, legacyCodeHome } from "../../app/main/code/runtime";

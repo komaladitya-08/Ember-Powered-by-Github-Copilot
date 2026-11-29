@@ -1,5 +1,10 @@
 # Conductor progress and remaining work
 
+> **Retired on 28 November 2026.** The isolated-copy coding path this file tracks (private project copies, file-only
+> and Node-only Windows backends, the WSL coding guest and its public dependencies, encrypted coding drafts, and the
+> Windows Node product and qualification workflows) was removed when the coding window became the app (PLAN.md §10,
+> "Coding agent by default"). Its code, tests and workflows are gone; what follows is kept as history.
+
 Software progress updated on 18 November 2026, following published checkpoint `5930bc4b` and its hosted results. The original submitted baseline was `audit/beta-readiness` at `76d0a2c9`; main remains `85b5bd56`.
 [PR #262](https://github.com/komaladitya-08/Ember-Powered-by-Github-Copilot/pull/262) contains the conductor, projects, named coding/desktop sessions, companion, isolated coding, approved public dependencies and encrypted drafts. Current-source Windows product acceptance is still required before authorized merge.
 

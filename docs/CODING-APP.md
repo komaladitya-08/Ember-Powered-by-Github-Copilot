@@ -83,6 +83,11 @@ What Ember keeps whatever the SDK allows. Each fails closed.
   packages); the user can switch it per session as in the Copilot app. Where the host has no sandbox the session
   runs without one and the start flow says so. A window's RPC call can never turn it off: only the setting can.
 - **Secrets:** the GitHub token never reaches a command's environment; vault values are redacted from events.
+- **Forget everything:** erases coding sessions too (app/main/code/forget.ts): each session the runtime keeps is
+  deleted through it (`deleteSession`), what is left in the state folder's `session-state` is removed, every worktree
+  Ember made is removed with its `ember/*` branch only where that holds no commit its base lacks (one with work of its
+  own stays, and Home says so), and the index is emptied; a part that fails is named, and Forget again retries it.
+  Sign-out and an account change only stop and let sessions go.
 - **Audit:** session start and end, every decision with who made it, every mode change, every companion command.
 - **IPC:** every handler checks its sender; arguments are `unknown`, checked for type and size; paths come only from
   main's pickers and lists, never as free text from the window.
@@ -117,8 +122,10 @@ Which parts run is one pure decision, `companionParts()` (app/main/companion.ts)
 - **Off:** no overlay or handle, no Ask box (its shortcut and mute's are let go), no listening, no greeting, no
   conversation (the host signs in for the coding sessions but opens no conductor session, so no task or worker runs),
   and requests are refused. Stop and Settings keep their shortcuts, and Stop reaches the coding sessions. With coding
-  sessions on, a start by hand opens the coding window; with both off, Home, which says what can be turned on
-  (`startOpens`). First run's tries leave out "Say “Hey Ember”" and the Ask box.
+  sessions on (the default), a start by hand opens the coding window, which is then the app: closing it quits Ember on
+  Linux and Windows, asking first while a session works; with both off, Home, which says what can be turned on
+  (`startOpens`). First run offers the companion's own switch, off, and its rows (listening, screenshots, commands on
+  this computer, memory, Interactive) only once it is on; its tries leave out "Say “Hey Ember”" and the Ask box.
 - **Turned off or on while Ember runs:** the windows go or come at once, the microphone closes or opens, the shortcuts
   are let go or held, and the conversation is let go (every task stopped as Stop stops it, saying why) or opened
   again, resuming it. Nothing needs a restart, except that the coding tools are fixed for a conversation: turning
@@ -191,7 +198,9 @@ Which parts run is one pure decision, `companionParts()` (app/main/companion.ts)
    composer (§7): app/main/companion.ts, app/main/code/companion.ts, app/main/agent/coding-tools.ts, Home's
    "Companion and coding" group and Customise › Companion.
 6. **Retire what this replaces:** Home's Chats pane and `app/main/agent/chat-*`, then the isolated-copy coding path
-   with its Windows pin workflows.
+   with its Windows pin workflows. Done on 28 November 2026, with coding sessions on by default and the coding window
+   as the app (PLAN.md §10 "Coding agent by default"); what the coding layer used of the chats moved into
+   app/main/code/ (permission.ts, policy.ts, paths.ts, runtime-options.ts).
 
 ## 7. What the first end-to-end run corrected
 

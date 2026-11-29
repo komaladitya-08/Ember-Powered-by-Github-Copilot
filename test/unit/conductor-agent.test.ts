@@ -28,11 +28,9 @@ describe("start_task's goal (review #149)", () => {
     expect(await start({ goal: "y".repeat(3000), target: "build-01" })).toBe("started 3000 build-01");
   });
 
-  it("offers coding only when enabled and routes its goal without a model-chosen path", async () => {
+  it("has no tool of its own that codes: coding work goes to the coding sessions (docs/CODING-APP.md §6)", () => {
     expect(conductorTools(settings).map(t => t.name)).not.toContain("start_coding");
-    const start = handler(conductorTools(settings, undefined, undefined, undefined, undefined, undefined, {}, undefined, undefined, undefined, g => `coding ${g}`), "start_coding");
-    expect(await start({ goal: "fix the failing test", workspace: "/untrusted" })).toBe("coding fix the failing test");
-    expect(await start({ goal: "x" })).toMatch(/^Invalid arguments for start_coding/);
+    expect(conductorTools(settings).map(t => t.name)).not.toContain("start_mixed");
   });
 });
 
@@ -128,31 +126,11 @@ describe("conductor project coordination", () => {
     expect(await tool.handler!(args, { sessionId: "test", toolCallId: "wait", toolName: "wait_for_tasks", arguments: args }))
       .toBe("This request changed or its wait ended. No task action was taken.");
   });
-  it("accepts bounded coding session names only as project metadata and preserves unnamed callback arguments", async () => {
-    const settings = new SettingsStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ember-coding-session-tools-")), "settings.json"));
-    settings.load();
-    const calls: unknown[][] = [];
-    const coding = (...args: unknown[]) => { calls.push(args); return "Started"; };
-    const projects = { create: () => "created", select: () => "selected", list: () => "projects" };
-    const tools = conductorTools(settings, undefined, undefined, undefined, undefined, undefined, {}, undefined, undefined, undefined, coding, undefined, projects);
-    const start = tools.find(tool => tool.name === "start_coding")!;
-    const call = (raw: unknown) => start.handler!(raw, { sessionId: "test", toolCallId: "coding", toolName: "start_coding", arguments: raw });
-    expect(await call({ goal: "Inspect parser", sessionName: "  Implementation  " })).toBe("Started");
-    expect(await call({ goal: "Review parser" })).toBe("Started");
-    expect(await call({ goal: "Test parser", sessionName: "x".repeat(80) })).toBe("Started");
-    for (const sessionName of ["", "   ", "x".repeat(81), "Injected\nlabel", "Hidden\u200blabel"]) {
-      expect(await call({ goal: "Inspect parser", sessionName })).toMatch(/^Invalid arguments for start_coding/);
-    }
-    expect(calls).toEqual([["Inspect parser", "Implementation"], ["Review parser"], ["Test parser", "x".repeat(80)]]);
-    const withoutProjects = conductorTools(settings, undefined, undefined, undefined, undefined, undefined, {}, undefined, undefined, undefined, coding).find(tool => tool.name === "start_coding")!;
-    expect(Object.keys((withoutProjects.parameters as { shape: object }).shape)).toEqual(["goal"]);
-  });
-
   it("offers metadata tools only when wired and keeps task/session naming separate from permissions", async () => {
     const settings = new SettingsStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ember-project-tools-")), "settings.json"));
     settings.load();
     const calls: unknown[][] = [];
-    const tools = conductorTools(settings, (...a) => Promise.resolve(String(a)), (...a) => { calls.push(a); return "Started"; }, undefined, undefined, undefined, {}, undefined, undefined, undefined, undefined, undefined, {
+    const tools = conductorTools(settings, (...a) => Promise.resolve(String(a)), (...a) => { calls.push(a); return "Started"; }, undefined, undefined, undefined, {}, undefined, undefined, undefined, {
       create: (name, goal) => `${name}: ${goal}`, select: id => String(id), list: () => "<projects untrusted=\"true\">[]</projects>",
     });
     const call = (name: string, raw: unknown) => tools.find(t => t.name === name)!.handler!(raw, { sessionId: "test", toolCallId: name, toolName: name, arguments: raw });
