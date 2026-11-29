@@ -1753,6 +1753,9 @@ regression alongside the Electron smoke.
   microphone went quiet). Or none is in the rows at the end. `--native` fails then, and so does any run with a budget;
   without one the run only says so. A page that closes during the sample (a restart closes the microphone's) is left
   out of the pages; it used to leave the run waiting for ever.
+- `--coding` leaves the coding window on, as a start by hand opens it beside the companion: its renderer is about 65–80 MB
+  more (881 MB against the 850 MB budget on 2026-11-29, 4 shared vCPUs). The budget is the companion's own cost, so the
+  default run turns coding sessions off (`code.enabled: false`) and CI's budget steps don't pass `--coding`.
 - `--max-cpu 16 --max-pss 850` with `--native`, and `--max-cpu 16 --max-pss 950` without it, are the budget for a
   change: past either figure it says so and exits 1. Each sits above what CI measures so that only a large regression
   fails it, never noise; the target is docs/ASSISTANT.md's. CI's `el8` job runs both as its last steps, past the first

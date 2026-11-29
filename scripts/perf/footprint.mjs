@@ -32,6 +32,9 @@ const args = process.argv.slice(2);
 const opt = (name, dflt) => { const i = args.indexOf(name); return i >= 0 ? Number(args[i + 1]) : dflt; };
 const settle = opt("--settle", 35), sample = opt("--sample", 20), sound = args.includes("--sound"), composited = args.includes("--compositor");
 const native = args.includes("--native");
+// The budget is the companion's own cost at rest. A start by hand also opens the coding window (a renderer of its own, about
+// 70 MB), so it is off unless --coding asks for it.
+const coding = args.includes("--coding");
 const maxCpu = opt("--max-cpu", Infinity), maxPss = opt("--max-pss", Infinity);
 const budget = Number.isFinite(maxCpu) || Number.isFinite(maxPss);
 // The consent this build asks for: an older one opens the returning user's card in Home and keeps the microphone shut,
@@ -47,7 +50,7 @@ const userData = path.join(tmp, "data");
 fs.mkdirSync(userData, { mode: 0o700 });
 fs.symlinkSync(models, path.join(userData, "models"));
 fs.writeFileSync(path.join(userData, "settings.json"), JSON.stringify({
-  version: 1, onboarded: true, consent: { version: consentVersion, at: new Date().toISOString() }, voice: { consent: true }, wakeWord: true,
+  version: 1, onboarded: true, consent: { version: consentVersion, at: new Date().toISOString() }, voice: { consent: true }, wakeWord: true, code: { enabled: coding },
 }));
 // Two minutes of 16 kHz silence: speech detection rests, as it does in a quiet room.
 const silence = path.join(tmp, "silence.wav");
