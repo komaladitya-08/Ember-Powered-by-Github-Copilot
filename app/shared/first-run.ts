@@ -71,19 +71,31 @@ export function firstRunDefaults(rows: readonly FirstRunRowState[]): FirstRunCho
 }
 
 /**
+ * Whether the consent step offers the companion's own switch (docs/CODING-APP.md §5): to someone new only, off until
+ * they turn it on, and the rows (all of them the companion's) only once it is on. A returning user's companion setting
+ * stays as it is (settings.ts migrateCompanion), so they get no switch.
+ */
+export function firstRunOffersCompanion(f: Pick<FirstRunFacts, "returning">): boolean {
+  return !f.returning;
+}
+
+/**
  * What the agreement does, from the facts as they are when it is pressed (read again then, not taken from the page):
  * `on`, the rows to turn on with their own consent, in order; `off`, a new user's rows that a fresh settings file
  * would otherwise start on (spoken replies and screenshots) and that aren't turned on here, switched off or not
- * offered, so each stays off as its row says. A row that isn't shown, isn't offered or was turned off gets no consent,
- * and a returning user's own settings are never touched but for Interactive's row.
+ * offered, so each stays off as its row says; `companion`, whether to turn the companion on. A row that isn't shown,
+ * isn't offered or was turned off gets no consent, and neither does any row of a new user's who left the companion
+ * off (`companion` false: none of its parts runs); a returning user's own settings are never touched but for
+ * Interactive's row.
  */
-export function firstRunPlan(f: FirstRunFacts, choice: FirstRunChoice): { on: FirstRunRow[]; off: FirstRunRow[] } {
+export function firstRunPlan(f: FirstRunFacts, choice: FirstRunChoice, companion = false): { on: FirstRunRow[]; off: FirstRunRow[]; companion: boolean } {
   const rows = firstRunRows(f);
-  const on = rows.filter(r => r.offered && choice[r.row] === true).map(r => r.row);
+  const withCompanion = firstRunOffersCompanion(f) && companion === true;
+  const on = rows.filter(r => r.offered && choice[r.row] === true && (f.returning || withCompanion)).map(r => r.row);
   // One not offered is written off too: its row says it stays off, and spoken replies would otherwise speak through the
   // system's voices without the speech models (slice4-x9-2).
   const off = f.returning ? [] : rows.filter(r => !on.includes(r.row) && (r.row === "voice" || r.row === "screenshots")).map(r => r.row);
-  return { on, off };
+  return { on, off, companion: withCompanion };
 }
 
 /**
@@ -116,15 +128,22 @@ export interface FirstRunCard { title: string; body: string[]; sha256: string }
  * What the consent step is told: the rows, and the commands card's text when its row is shown. `keptMode`: a returning
  * user's Assisted or Autopilot, which stays in force, so the step says so beside what changed (first-run-c12-1).
  */
-export interface FirstRunView { rows: FirstRunRowState[]; commands: FirstRunCard | null; keptMode?: "assisted" | "autopilot" }
+export interface FirstRunView {
+  rows: FirstRunRowState[];
+  commands: FirstRunCard | null;
+  keptMode?: "assisted" | "autopilot";
+  /** The companion's own switch is offered, off, with the rows shown only once it is on (firstRunOffersCompanion). */
+  companion?: boolean;
+}
 
 /** Home's channels for first run's agreement: main takes them only from the settings window (app/main/first-run.ts). */
 export const FIRST_RUN_IPC = {
   /** The rows to draw (FirstRunView). */
   view: "first-run:view",
   /**
-   * The agreement: the switches as left and the hash of the commands card the row showed (null without it). Main
-   * records CONSENT_VERSION, then each row left on through its own card's record, and answers FirstRunDone.
+   * The agreement: the switches as left, the hash of the commands card the row showed (null without it) and the
+   * companion's switch. Main records CONSENT_VERSION (with the companion on, if it was switched on), then each row left
+   * on through its own card's record, and answers FirstRunDone.
    */
   agree: "first-run:agree",
 } as const;

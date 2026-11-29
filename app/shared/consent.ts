@@ -34,8 +34,15 @@ import type { TargetId } from "./targets";
  * permission mode says, sends what it reads to the model service, and its sessions are kept in the data folder's
  * `chat` directory between runs, where Ember otherwise deletes Copilot's state at quit (owner decision: "GitHub
  * Copilot SDK first"). Retired with Home's chats on 28 November 2026: its line went too.
+ * 17 (2026-11-28): Ember is a coding agent first (owner decision: "make the coding agent first by making it default"):
+ * coding sessions are on by default (`settings.code.enabled`); "Before Ember starts" says first what a session does
+ * (reads and changes files in a folder the user chooses and runs commands, asking first as its permission mode says),
+ * that it runs in the sandbox where the computer has one, which may leave its commands without network, and says so
+ * where there is none, what goes to the model service, and where sessions are kept (the index and worktrees in the
+ * data folder, each session's state in the `ember-code` folder) until deleted or Forget everything; and that the
+ * companion is turned on only by its own switch, which first run now offers off.
  */
-export const CONSENT_VERSION = 16;
+export const CONSENT_VERSION = 17;
 
 /**
  * What each bump of CONSENT_VERSION changed, in Ember's words, for someone who agreed to an earlier version: first run
@@ -43,6 +50,7 @@ export const CONSENT_VERSION = 16;
  * Ember starts" says (home-welcome.test.ts pairs every line with the full text's words). A bump adds its line here.
  */
 export const CONSENT_CHANGES: Readonly<Record<number, string>> = {
+  17: "I'm a coding agent first now, and coding sessions are on. Each works in a folder you choose with GitHub Copilot's own tools, reading and changing files there and running commands, asking first as its permission mode says, in a sandbox where this computer has one. What a session reads and its commands print goes to your model service, and I keep your sessions on this computer until you delete them or choose Forget everything.",
   13: "If you choose Save projects, I encrypt project names, goals and session outcomes on this computer until you choose Forget saved projects or Forget everything. Opening a checkpoint never resumes work.",
   2: "If you teach me your voice, I keep refining your voiceprint from requests I'm sure are yours, and I keep the words you correct.",
   3: "Listen once can open the microphone for one request while “Hey Ember” is off.",

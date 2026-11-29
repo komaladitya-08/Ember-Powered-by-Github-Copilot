@@ -1,8 +1,10 @@
 # Ember — powered by GitHub Copilot
 
-A small, expressive companion that lives next to your cursor, listens for "Hey Ember",
-and does the work in your real apps where you can watch, without taking over your mouse.
-The agent loop runs on the GitHub Copilot SDK. Spoken replies use the native Kitten Nano 0.8 voice by default;
+A coding agent with an optional companion, on the GitHub Copilot SDK. Ember opens as a coding window: start a
+session in a folder you choose, and Copilot reads and changes your code and runs commands there, with its own tools,
+modes and permission requests as they are. Turn on the companion in Settings, and a small, expressive character lives
+next to your cursor, listens for "Hey Ember", and does the work in your real apps where you can watch, without taking
+over your mouse; it can also start and follow your coding sessions when you ask. Spoken replies use the native Kitten Nano 0.8 voice by default;
 the Kokoro and Supertonic voices are explicit optional downloads on Windows and macOS. **Hear me more clearly**, a
 clearer recogniser for what you say to Ember, is another optional download, and unavailable or failed neural speech
 uses an installed local system voice.
@@ -27,20 +29,17 @@ checkpoint until **Forget saved projects** or **Forget everything**. Save again 
 **Review remaining steps** prepares an editable new request. Review and Send it to request work again with current
 permissions. Quitting or signing out clears the live board.
 
-This development branch adds project coding through custom file tools and isolated commands on Linux x64 with a
-verified system Node.js 22.12+ and Bubblewrap. Choose a project's coding folder, ask for work, then review/export the
-private-copy result; the original folder is unchanged. Each session starts again from that folder; exports retain
-its independent result. Source/dependency limits and exclusions are shown in Projects
-and retained in the review. Existing compatible dependencies may be copied read-only; npm, Git, compilers and network
-installs are not supplied. Folder choices and unexported coding reviews last for the current connection. This remains
-a limited offline coding environment, with deterministic local-model verification rather than live-provider acceptance.
-**Forget result** removes one private review while preserving project history and copies you already exported.
+### Coding sessions
 
-Windows/macOS coding and the legacy native-SDK coding path remain unavailable. The Windows command prototype still
-has native compatibility failures under investigation in CI. Selected-file
-review and patch drafting are separate existing features. See the [progress and remaining work](docs/CONDUCTOR-PROGRESS.md),
-[product research](docs/COMPANION_RESEARCH.md), [experimental coding exports](docs/CODING-RESULT-EXPORT.md) and
-[Windows acceptance checks](docs/WINDOWS-CONDUCTOR-ACCEPTANCE.md).
+Coding sessions are on from the start (Settings › Home › **Companion and coding** turns them off). Each works in a
+project folder you add, either in the folder itself or in a git worktree Ember makes for it, with Copilot's own tools:
+it reads and changes files, runs commands and asks first as its permission mode says. Where the computer has a sandbox
+(bubblewrap on Linux), its commands run inside it, which keeps Ember's own data out of reach and may leave them without
+network; where it has none, the session says so before it starts. Sessions, their history and their worktrees are kept
+on this computer until you delete them or choose **Forget everything**, which also removes the worktrees Ember made
+(a worktree's branch with commits of its own stays). [docs/CODING-APP.md](docs/CODING-APP.md) is the design.
+Selected-file review and patch drafting in Projects are separate features. See also the
+[product research](docs/COMPANION_RESEARCH.md) and [Windows acceptance checks](docs/WINDOWS-CONDUCTOR-ACCEPTANCE.md).
 
 ## What you need
 

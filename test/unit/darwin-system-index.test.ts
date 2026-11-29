@@ -89,8 +89,8 @@ describe("darwinSystem", () => {
     const e = fakeElectron();
     const s = darwinSystem(fakeDeps(e.electron), quiet);
     const l = s.lifecycle;
-    expect({ id: l.appUserModelId, menu: l.appMenu, reopen: l.reopenShowsSettings, end: l.sessionEnd, own: l.activateOwnWithInput, ask: l.activateForAsk })
-      .toEqual({ id: null, menu: true, reopen: true, end: "power-monitor-shutdown", own: false, ask: false });
+    expect({ id: l.appUserModelId, menu: l.appMenu, reopen: l.reopenShowsSettings, quits: l.quitsWithLastWindow, end: l.sessionEnd, own: l.activateOwnWithInput, ask: l.activateForAsk })
+      .toEqual({ id: null, menu: true, reopen: true, quits: false, end: "power-monitor-shutdown", own: false, ask: false });
     l.ensureShortcut();
     l.focusOwnApp();
     expect(e.app.focus).toHaveBeenCalledWith({ steal: true });

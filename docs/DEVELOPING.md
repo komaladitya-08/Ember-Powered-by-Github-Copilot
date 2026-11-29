@@ -915,8 +915,9 @@ agree.
 
 ### Coding sessions (the session layer)
 
-Ember as a coding agent (docs/CODING-APP.md) is built in `app/main/code/`, behind `settings.code.enabled` (off by
-default: no coding runtime starts and every coding channel refuses). Its contract with the coding window is
+Ember as a coding agent (docs/CODING-APP.md) is built in `app/main/code/`, behind `settings.code.enabled` (on by
+default since 28 November 2026, also for a settings file without it; off, no coding runtime starts and every coding
+channel refuses). Its contract with the coding window is
 `app/shared/code.ts`; the window's preload is `app/preload/code.ts` (`window.emberCode`).
 
 - **CodeRuntime** (runtime.ts): one tokenless runtime for the run in the SDK's full Copilot mode (`mode: "copilot-cli"`),
@@ -953,9 +954,14 @@ default: no coding runtime starts and every coding channel refuses). Its contrac
   mode, no path of Ember's data). The audit log's `code` entries record each session's start, open, close and end,
   each decision with who made it (`by`: user, companion, system or sdk), each mode change and each message's length.
 - **The window**: its creator registers its webContents with main's `codeWindows` (app/main/code/ipc.ts
-  `CodeWindows.register`); until then every sender is refused. With coding sessions on, a start by hand (not at login,
-  not for Ask Ember, not before first run) opens it beside whatever else the start shows (launcher.ts
-  `opensCodeAtStart`); closing it lets go of every session it watched (`CodeHub.windowGone`).
+  `CodeWindows.register`); until then every sender is refused. The coding window is the app: with coding sessions on, a
+  start by hand (not at login, not for Ask Ember, not before first run) opens it beside whatever else the start shows
+  (launcher.ts `opensCodeAtStart`), a second start opens it again, and first run opens it once it is done (main's
+  `welcomeDone`). Settings opens from Customise, the settings shortcut and the launchers' **Settings…** entry
+  (`--show-settings`: the desktop entry's action, the Windows jump list, the Dock menu), or where setup needs it.
+  Closing the window lets go of every session it watched (`CodeHub.windowGone`); with the companion off it quits Ember
+  on Linux and Windows (`quitsWithLastWindow`), asking once first while a session is working (close-code.ts), and on
+  macOS Ember stays open without windows.
 - **Unread**: what happens in a session no window shows with the focus is counted unread and kept in the index as it
   changes; the window calls `markRead` when it shows a session and has the focus.
 - **Links**: `openLink` opens an http or https address with no user name or password in it (`linkRefusal`) in the

@@ -18,6 +18,20 @@ export function wantsAsk(argv: readonly string[]): boolean {
   return argv.includes(ASK_ARG);
 }
 
+/**
+ * The argument the launchers' Settings entry starts Ember with: settings (Home) opens, never the coding window, which
+ * a start by hand opens otherwise (docs/CODING-APP.md §4).
+ */
+export const SETTINGS_ARG = "--show-settings";
+
+/** The launchers' Settings entry's name: it opens a window, so it ends with an ellipsis. */
+export const SETTINGS_ENTRY = "Settings…";
+
+/** This start (or the second start handed over to the running Ember) asks for settings. */
+export function wantsSettings(argv: readonly string[]): boolean {
+  return argv.includes(SETTINGS_ARG);
+}
+
 /** A jump-list task as Electron's app.setUserTasks takes it (Windows). */
 export interface JumpListTask {
   program: string;
@@ -29,19 +43,20 @@ export interface JumpListTask {
 }
 
 /**
- * The Windows jump list's tasks: Ask Ember, which starts Ember.exe with --ask. In a development run Electron is given the
- * app's folder first, quoted (it may have spaces in it), as the login item does.
+ * The Windows jump list's tasks: Ask Ember, which starts Ember.exe with --ask, and Settings…, with --show-settings. In a
+ * development run Electron is given the app's folder first, quoted (it may have spaces in it), as the login item does.
  */
 export function jumpListTasks(o: { execPath: string; appPath: string; packaged: boolean }): JumpListTask[] {
-  return [{
-    program: o.execPath, arguments: o.packaged ? ASK_ARG : `"${o.appPath}" ${ASK_ARG}`,
-    title: ASK_ENTRY, description: "Open the ask box", iconPath: o.execPath, iconIndex: 0,
-  }];
+  const args = (arg: string) => (o.packaged ? arg : `"${o.appPath}" ${arg}`);
+  return [
+    { program: o.execPath, arguments: args(ASK_ARG), title: ASK_ENTRY, description: "Open the ask box", iconPath: o.execPath, iconIndex: 0 },
+    { program: o.execPath, arguments: args(SETTINGS_ARG), title: SETTINGS_ENTRY, description: "Open Ember's settings", iconPath: o.execPath, iconIndex: 0 },
+  ];
 }
 
 /** The macOS Dock menu's items (app.dock.setMenu), above the Dock's own. */
-export function dockMenuItems(ask: () => void): { label: string; click: () => void }[] {
-  return [{ label: ASK_ENTRY, click: ask }];
+export function dockMenuItems(ask: () => void, settings: () => void): { label: string; click: () => void }[] {
+  return [{ label: ASK_ENTRY, click: ask }, { label: SETTINGS_ENTRY, click: settings }];
 }
 
 /**
@@ -49,7 +64,7 @@ export function dockMenuItems(ask: () => void): { label: string; click: () => vo
  * check says why); the ask box for a launcher's --ask; settings for --show-settings, or for a start by the user while a
  * setup row needs them (`setupNeeded`: setup-attention.ts needsUser); otherwise only its greeting, which names the
  * settings shortcut (UI audit #15: Home opened on every start, set up or not). Starting Ember again while it runs
- * still opens settings (main's second-instance).
+ * opens the coding window, or settings for --show-settings or while coding sessions are off (main's second-instance).
  */
 export function startView(o: { onboarded: boolean; showSettings: boolean; atLogin: boolean; sessionProblem: boolean; ask: boolean; setupNeeded?: boolean }): "settings" | "ask" | "greet" {
   if (!o.onboarded || o.sessionProblem) return "settings";

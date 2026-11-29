@@ -12,7 +12,7 @@
 
 import { z } from "zod";
 import { CONSENT_VERSION } from "../shared/consent";
-import { FIRST_RUN_IPC, FIRST_RUN_ROWS, HEY_EMBER_YES, firstRunPlan, firstRunRows, type FirstRunCard, type FirstRunChoice, type FirstRunDone, type FirstRunFacts, type FirstRunRow, type FirstRunView } from "../shared/first-run";
+import { FIRST_RUN_IPC, FIRST_RUN_ROWS, HEY_EMBER_YES, firstRunOffersCompanion, firstRunPlan, firstRunRows, type FirstRunCard, type FirstRunChoice, type FirstRunDone, type FirstRunFacts, type FirstRunRow, type FirstRunView } from "../shared/first-run";
 import type { Settings, SettingsPatch } from "./settings";
 import { consentGiven } from "./targets/consent";
 
@@ -39,7 +39,7 @@ export function firstRunView(d: Pick<FirstRunDeps, "facts" | "consented" | "comm
   const facts = d.facts();
   const rows = firstRunRows(facts);
   const kept = facts.returning && facts.modeAbove ? { keptMode: facts.modeAbove } : {};
-  return { rows, commands: rows.some(r => r.row === "commands") ? d.commandsCard() : null, ...kept };
+  return { rows, commands: rows.some(r => r.row === "commands") ? d.commandsCard() : null, ...kept, ...(firstRunOffersCompanion(facts) ? { companion: true } : {}) };
 }
 
 /** What a row's own card records, as one settings change (commands and Interactive go through their own paths). */
@@ -55,19 +55,20 @@ const patchOff = (row: FirstRunRow): SettingsPatch => (row === "voice" ? { wakeW
 
 /**
  * The agreement. `choice`: the switches as the user left them; `commandsSha256`: the hash of the commands card the row
- * showed. The facts are read again now, so a row the policy or the models no longer allow gets nothing.
+ * showed; `companion`: the companion's switch (a new user's only). The facts are read again now, so a row the policy
+ * or the models no longer allow gets nothing.
  */
-export function agreeFirstRun(d: FirstRunDeps, choice: FirstRunChoice, commandsSha256: string | null): FirstRunDone {
+export function agreeFirstRun(d: FirstRunDeps, choice: FirstRunChoice, commandsSha256: string | null, companion = false): FirstRunDone {
   if (d.consented()) return { ok: true, failed: [] };
   const facts = d.facts();
-  const plan = firstRunPlan(facts, choice);
+  const plan = firstRunPlan(facts, choice, companion);
   const now = d.now();
   // First: without it nothing else is recorded or turned on. A new user's listening and screenshots rows, which a fresh
   // file starts on, are written off in the same change whatever the switches say, so a saved agreement never leaves one
   // on that the user switched off (slice4-x9-1), and a row left on whose own save then fails really is off (slice4-y9-1).
   const zeroed = facts.returning ? plan.off : [...plan.off, ...plan.on.filter(r => r === "voice" || r === "screenshots")];
   const offs = zeroed.reduce<SettingsPatch>((p, row) => ({ ...p, ...patchOff(row) }), {});
-  try { d.settings.update({ ...offs, consent: { version: CONSENT_VERSION, at: now.toISOString() } }); } catch (err) {
+  try { d.settings.update({ ...offs, ...(plan.companion ? { companion: { enabled: true } } : {}), consent: { version: CONSENT_VERSION, at: now.toISOString() } }); } catch (err) {
     d.log?.warn("first_run.consent_not_saved", { err: err instanceof Error ? err.name : "unknown" });
     return { ok: false, failed: [] };
   }
@@ -86,10 +87,11 @@ export function agreeFirstRun(d: FirstRunDeps, choice: FirstRunChoice, commandsS
   return { ok: true, failed };
 }
 
-/** The agreement's arguments: exactly the five switches and a card's hash (or null). */
+/** The agreement's arguments: exactly the five switches, a card's hash (or null) and the companion's switch. */
 export const AgreeArgs = z.tuple([
   z.object(Object.fromEntries(FIRST_RUN_ROWS.map(r => [r, z.boolean()])) as Record<FirstRunRow, z.ZodBoolean>).strict(),
   z.string().regex(/^[0-9a-f]{64}$/).nullable(),
+  z.boolean(),
 ]);
 
 /** The part of Electron's ipcMain these channels use. */
@@ -115,6 +117,6 @@ export function registerFirstRunIpc(ipcMain: FirstRunIpcMain, isHomeSender: (eve
     if (!isHomeSender(event)) throw new Error(`untrusted IPC sender on ${FIRST_RUN_IPC.agree}`);
     const parsed = AgreeArgs.safeParse(args);
     if (!parsed.success) return { ok: false, failed: [] };
-    return agreeFirstRun(d, parsed.data[0], parsed.data[1]);
+    return agreeFirstRun(d, parsed.data[0], parsed.data[1], parsed.data[2]);
   });
 }

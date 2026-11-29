@@ -122,8 +122,10 @@ Which parts run is one pure decision, `companionParts()` (app/main/companion.ts)
 - **Off:** no overlay or handle, no Ask box (its shortcut and mute's are let go), no listening, no greeting, no
   conversation (the host signs in for the coding sessions but opens no conductor session, so no task or worker runs),
   and requests are refused. Stop and Settings keep their shortcuts, and Stop reaches the coding sessions. With coding
-  sessions on, a start by hand opens the coding window; with both off, Home, which says what can be turned on
-  (`startOpens`). First run's tries leave out "Say “Hey Ember”" and the Ask box.
+  sessions on (the default), a start by hand opens the coding window, which is then the app: closing it quits Ember on
+  Linux and Windows, asking first while a session works; with both off, Home, which says what can be turned on
+  (`startOpens`). First run offers the companion's own switch, off, and its rows (listening, screenshots, commands on
+  this computer, memory, Interactive) only once it is on; its tries leave out "Say “Hey Ember”" and the Ask box.
 - **Turned off or on while Ember runs:** the windows go or come at once, the microphone closes or opens, the shortcuts
   are let go or held, and the conversation is let go (every task stopped as Stop stops it, saying why) or opened
   again, resuming it. Nothing needs a restart, except that the coding tools are fixed for a conversation: turning
@@ -164,7 +166,9 @@ Which parts run is one pure decision, `companionParts()` (app/main/companion.ts)
    composer (§7): app/main/companion.ts, app/main/code/companion.ts, app/main/agent/coding-tools.ts, Home's
    "Companion and coding" group and Customise › Companion.
 6. **Retire what this replaces:** Home's Chats pane and `app/main/agent/chat-*`, then the isolated-copy coding path
-   with its Windows pin workflows.
+   with its Windows pin workflows. Done on 28 November 2026, with coding sessions on by default and the coding window
+   as the app (PLAN.md §10 "Coding agent by default"); what the coding layer used of the chats moved into
+   app/main/code/ (permission.ts, policy.ts, paths.ts, runtime-options.ts).
 
 ## 7. What the first end-to-end run corrected
 

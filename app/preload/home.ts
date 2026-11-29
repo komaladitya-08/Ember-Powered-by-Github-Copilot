@@ -111,7 +111,7 @@ const api: EmberHomeApi = {
   onApprovals: fn => listen<ApprovalsState>(APPROVALS_IPC.changed, fn),
   chooseMode: (mode, version) => ipcRenderer.invoke(APPROVALS_IPC.choose, mode, version),
   firstRunView: () => ipcRenderer.invoke(FIRST_RUN_IPC.view),
-  agreeFirstRun: (choice, sha256) => ipcRenderer.invoke(FIRST_RUN_IPC.agree, choice, sha256),
+  agreeFirstRun: (choice, sha256, companion) => ipcRenderer.invoke(FIRST_RUN_IPC.agree, choice, sha256, companion),
   onVisibility: fn => listen<boolean>(IPC.homeVisibility, v => fn(v !== false)),
   quit: () => ipcRenderer.invoke(IPC.quit),
   restart: () => ipcRenderer.invoke(IPC.restart),

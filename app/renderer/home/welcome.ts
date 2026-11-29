@@ -19,7 +19,7 @@ import { holdsBack, needsUser } from "../../shared/setup-attention";
 import { keptWords } from "./admin-copy";
 import { fixButtonName, fixFailedText, ipcErrorText, recipientWords, retryMessage, signInLabel, type ModelDestination } from "./copy";
 import { mountAboutYou } from "./about-you";
-import { providerConsentText } from "./copy";
+import { COMPANION_HINT, providerConsentText } from "./copy";
 import { noteProviderChoice, onProviderChoice, providerChoice } from "./provider-choice";
 import {
   ACTION_LABEL, failureView, inMyVoice, keyPlaceholder, modelRows, ownProviderOffer, PROVIDER_STEP, providerCheckLine, providerFailField, providerModelMissing, providerInUse, providerInUseLine, providerKeepLabel, providerKeptLine, signInWays, taskModelChoices, type FailureAction,
@@ -119,6 +119,8 @@ export function startWelcome(deps: WelcomeDeps): Welcome {
   let rowsKey = "";
   let rowsAsk = 0;
   const choice: Record<FirstRunRow, boolean> = { commands: false, memory: false, voice: false, screenshots: false, interactive: false };
+  /** The companion's own switch (someone new only, `FirstRunView.companion`): off until they turn it on. */
+  let companionOn = false;
   /** The rows already drawn (their keys), so a redraw keeps the switch and the focus where they are. */
   let rowsDrawn = "";
   /** What the agreement said, under the rows: it couldn't be saved, or the rows it couldn't turn on. */
@@ -357,15 +359,31 @@ export function startWelcome(deps: WelcomeDeps): Welcome {
     asked.then(shown, () => shown({ rows: [], commands: null }));
   }
 
-  /** The rows, each with its switch and its own card's full text, drawn again only when they change. */
+  /**
+   * The rows, each with its switch and its own card's full text, drawn again only when they change. For someone new the
+   * companion's own switch comes first, off, and the rows (all of them the companion's) show only once it is on.
+   */
   function renderRows(): void {
     readRows();
     const v = consented() ? null : rowsView;
+    const offersCompanion = v?.companion === true;
     const rows = v?.rows ?? [];
-    $("w-rows").hidden = !rows.length;
+    $("w-rows").hidden = !rows.length && !offersCompanion;
+    if (!rows.length && !offersCompanion) return;
+    const companionRow = $("w-companion-row");
+    companionRow.hidden = !offersCompanion;
+    const companionSwitch = $("w-companion") as HTMLInputElement;
+    if (offersCompanion) {
+      if ($("w-companion-label").textContent !== FIRST_RUN_ROWS_TEXT.companion.label) $("w-companion-label").textContent = FIRST_RUN_ROWS_TEXT.companion.label;
+      if ($("w-companion-text").textContent !== COMPANION_HINT) $("w-companion-text").replaceChildren(el("p", { textContent: COMPANION_HINT }));
+      companionSwitch.checked = companionOn;
+      companionSwitch.disabled = saving;
+    }
+    const showRows = !offersCompanion || companionOn;
+    $("w-rows-list").hidden = !showRows;
+    $("w-rows-h").textContent = offersCompanion && !companionOn ? FIRST_RUN_ROWS_TEXT.companion.heading : FIRST_RUN_ROWS_TEXT.heading;
+    $("w-rows-lead").textContent = offersCompanion && !companionOn ? FIRST_RUN_ROWS_TEXT.companion.lead : changes().length ? FIRST_RUN_ROWS_TEXT.leadAgain : FIRST_RUN_ROWS_TEXT.lead;
     if (!rows.length) return;
-    $("w-rows-h").textContent = FIRST_RUN_ROWS_TEXT.heading;
-    $("w-rows-lead").textContent = changes().length ? FIRST_RUN_ROWS_TEXT.leadAgain : FIRST_RUN_ROWS_TEXT.lead;
     const voiceText = voiceCardText();
     const drawn = JSON.stringify([rows, v?.commands ?? null, voiceText]);
     if (drawn !== rowsDrawn) {
@@ -987,6 +1005,13 @@ export function startWelcome(deps: WelcomeDeps): Welcome {
     else if (!ok && step !== "about") window.scrollTo({ top: 0 });
   }
 
+  // The companion's switch shows its rows or hides them: they move Agree, so a press meant for what was there before
+  // agrees to nothing (first-run-c1-1).
+  $("w-companion").addEventListener("change", e => {
+    companionOn = (e.target as HTMLInputElement).checked;
+    shownAt.agree = performance.now();
+    if (active && step === "consent") render();
+  });
   next.addEventListener("click", () => {
     if (next.getAttribute("aria-disabled") === "true") return;
     if (step === "consent" && !consented()) {
@@ -1000,11 +1025,13 @@ export function startWelcome(deps: WelcomeDeps): Welcome {
       agreeNote = "";
       // Only the rows shown and offered can be on; main reads the facts again and records the consent first, then each
       // row left on through its own card's record (app/main/first-run.ts).
-      const shown = new Set(rowsView.rows.filter(r => r.offered).map(r => r.row));
+      // For someone new the rows are the companion's: with its switch off none of them is sent on.
+      const companion = rowsView.companion === true && companionOn;
+      const shown = new Set(rowsView.rows.filter(r => r.offered && (rowsView!.companion !== true || companion)).map(r => r.row));
       const sent = Object.fromEntries(FIRST_RUN_ROWS.map(r => [r, shown.has(r) && choice[r]])) as Record<FirstRunRow, boolean>;
       const sha = sent.commands ? rowsView.commands?.sha256 ?? null : null;
       void saveStep(async () => {
-        const done = await window.ember.agreeFirstRun(sent, sha).catch(() => ({ ok: false, failed: [] as FirstRunRow[] }));
+        const done = await window.ember.agreeFirstRun(sent, sha, companion).catch(() => ({ ok: false, failed: [] as FirstRunRow[] }));
         if (!done.ok) { agreeNote = CONSENT_TEXT.notSaved; return false; }
         agreeNote = firstRunFailed(done.failed);
         // A row that couldn't be turned on is said here before going on.

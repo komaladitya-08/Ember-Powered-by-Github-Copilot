@@ -113,7 +113,7 @@ describe("the Windows life cycle", () => {
   it("has Ember's AppUserModelId, hears the session end on its windows, and activates its windows through input", () => {
     const l = win32Lifecycle({ packaged: true, execPath: "C:\\Ember\\Ember.exe", programs: () => null, shell: {} });
     expect(l).toMatchObject({
-      appUserModelId: "io.github.komaladitya08.ember", appMenu: false, reopenShowsSettings: false, sessionEnd: "window-session-end",
+      appUserModelId: "io.github.komaladitya08.ember", appMenu: false, reopenShowsSettings: false, quitsWithLastWindow: true, sessionEnd: "window-session-end",
       activateOwnWithInput: true, activateForAsk: true,
     });
     expect(l.askMicrophone).toBeUndefined();

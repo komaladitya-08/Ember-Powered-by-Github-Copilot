@@ -898,6 +898,11 @@ export class CodeHub {
     await this.index.flushed();
   }
 
+  /** How many open sessions have a turn under way (main asks before quitting as the coding window closes). */
+  working(): number {
+    return [...this.sessions.values()].filter(s => !s.closed && s.busy).length;
+  }
+
   /** The requests waiting in every open session (for the companion's "what is waiting"). */
   waiting(): CodePendingRequest[] {
     return [...this.sessions.values()].filter(s => !s.closed).flatMap(s => s.requests());

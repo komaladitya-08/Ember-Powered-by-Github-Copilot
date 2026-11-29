@@ -76,7 +76,7 @@ export function gated(step: WelcomeStep, consented: boolean): WelcomeStep {
 export const STEP_TEXT: Readonly<Record<WelcomeStep, { title: string; lead: string }>> = {
   hello: {
     title: "Hi, I'm Ember.",
-    lead: "I sit beside your cursor, answer your questions and do things in your apps while you watch. You can personalise my character and memory later in Settings.",
+    lead: "I'm a coding agent on GitHub Copilot. In a window of my own I work in your projects: I read and change code and run commands, asking first as you choose. If you like, I can also be a companion beside your cursor that you talk to and that works in your apps.",
   },
   character: {
     title: "Who should keep you company?",
@@ -114,22 +114,23 @@ export const STEP_TEXT: Readonly<Record<WelcomeStep, { title: string; lead: stri
 };
 
 /** A bullet of the consent summary: its symbol (the full text's own) and words. */
-export interface ConsentPoint { icon: "eye" | "send" | "hand" | "lock" | "plug"; text: string }
+export interface ConsentPoint { icon: "code" | "eye" | "send" | "hand" | "lock" | "plug"; text: string }
 
 /**
- * The consent in five lines, each a shorter form of the full text's (index.html "Before Ember starts"). `service` is
+ * The consent in six lines, coding sessions first, each a shorter form of the full text's (index.html "Before Ember starts"). `service` is
  * where requests go ("GitHub Copilot", or the organisation's), `kept` how long the record is kept ("kept 30 days"),
  * `locked` the administrator's lockdown, which sends nothing anywhere (admin-copy.ts lockdownSendLine).
  */
 export function consentPoints(o: { service: string; kept: string; locked: boolean }): ConsentPoint[] {
   return [
-    { icon: "eye", text: "I read the window you're working in, and for tasks I may take a screenshot of it. Never password prompts, or apps on your never-look list." },
+    { icon: "code", text: `Coding sessions work in a folder you choose with GitHub Copilot's own tools: they read and change files there and run commands, asking first as their permission mode says.${o.locked ? "" : ` What they read and their commands print goes to ${o.service}.`} Where this computer has a sandbox, their commands run inside it and may have no network; where it has none, a session says so. I keep your sessions on this computer until you delete them or choose Forget everything.` },
+    { icon: "eye", text: "With the companion on, I read the window you're working in, and for tasks I may take a screenshot of it. Never password prompts, or apps on your never-look list." },
     o.locked
       ? { icon: "send", text: "While your organisation's policy locks me down, nothing is sent to a model service, so I can't answer or act." }
       : { icon: "send", text: `When you ask something, your request and what I read go to ${o.service}. Nothing is sent before you ask.` },
     { icon: "hand", text: "I ask before acting in an app unless you turn on Interactive, and then still before anything risky there. I ask before a command I know is dangerous and before code I can't read. A command I don't know runs, and I tell you. Assisted and Autopilot, if you choose them later, ask less. I never let the AI model type or see passwords. Only in Autopilot, I can fill in a login, a card or contact details from my vault." },
     { icon: "lock", text: `On this computer I keep your settings, logs and a record of what you asked and what I did (${o.kept}). If you save a workspace, I encrypt its paths and last request and answer. If you give me a login, a card or contact details in my Secure Form, I keep them in my vault, locked with your computer's keyring. I send no usage statistics.` },
-    { icon: "plug", text: "Agreeing turns on what you leave on here, and you can turn any of it off later in Settings. Other computers stay off until you turn them on. While one of my questions is up, anyone near the computer can answer it by voice, without my name right after I ask. If you teach me your voice, I keep a voiceprint I refine from your requests, and the words you correct (never audio)." },
+    { icon: "plug", text: "Agreeing turns on coding sessions and what you leave on here, and you can turn any of it off later in Settings. Other computers stay off until you turn them on. While one of my questions is up, anyone near the computer can answer it by voice, without my name right after I ask. If you teach me your voice, I keep a voiceprint I refine from your requests, and the words you correct (never audio)." },
   ];
 }
 
@@ -139,6 +140,12 @@ export function consentPoints(o: { service: string; kept: string; locked: boolea
  */
 export const FIRST_RUN_ROWS_TEXT = {
   heading: "What I'll turn on when you agree",
+  /** For someone new: the companion's own switch, off until they turn it on, and the rows below it only then. */
+  companion: {
+    heading: "The companion, if you want it",
+    lead: "Coding sessions are on when you agree. The companion is up to you: off, it does nothing, and you can turn it on later in Settings.",
+    label: "Turn on the companion too",
+  },
   lead: "Each is on unless you switch it off here, and you can turn any of them off later in Settings.",
   /** For someone who agreed to an earlier version: only Interactive's row, and their other settings stay as they are. */
   leadAgain: "Your other settings stay as they are. Switch this off to keep me asking before ordinary steps; you can change it later in Settings.",
@@ -219,15 +226,17 @@ export const CONSENT_TEXT = {
  * nothing the full text doesn't (home-welcome.test.ts checks every pair against the page).
  */
 export const CONSENT_SOURCES: Readonly<Record<ConsentPoint["icon"], readonly string[]>> = {
-  eye: ["reads the window you're working in", "for tasks it may take a screenshot of it", "App windows on your never-look list and password prompts are never read"],
+  code: ["<b>Coding sessions</b> work in a folder you choose, with GitHub Copilot's own tools", "a session reads and changes the files there and runs commands, asking you first as its permission mode says", "Where this computer has a sandbox, a session's commands run inside it", "may leave them without network access; where it has none, a session runs without one and says so before it starts", "What a session reads, what its commands print and what you write to it go to", "on this computer until you delete the session or choose Forget everything"],
+  eye: ["With the companion on, it reads the window you're working in", "for tasks it may take a screenshot of it", "App windows on your never-look list and password prompts are never read"],
   send: ["When you ask something</b>, your request and what Ember read from the screen go to", "Nothing is sent before you ask."],
   hand: ["It asks before acting</b> in an app unless you turn on Interactive", "and then still before anything risky there", "It asks before a command it knows is dangerous and before code it can't read", "A command it doesn't know runs, and it tells you.", "Assisted and Autopilot, if you choose them later in settings, ask less.", "It never lets the AI model type or see passwords.", "Only in Autopilot, it can fill in a login, a card or contact details from its vault, which the AI model never sees."],
   lock: ["On this computer</b> it keeps your settings, logs and a record of every task and action it took, including what you asked for", "Ember encrypts its selected paths and last completed request and answer", "If you give Ember a login, a card or contact details in its Secure Form, it keeps them in its vault on this computer, locked with your computer's keyring", "It sends no usage statistics."],
-  plug: ["<b>Agreeing turns on</b> what you leave switched on here", "you can turn any of them off later in Settings", "anyone near the computer can answer it by voice", "for a few seconds after it asks, it listens for that answer without its name", "it keeps your voiceprint and keeps refining it from requests it is sure are yours (numbers, never audio), and it keeps the words you correct", "Other computers and commands</b><span id=\"targets-note\"> are off until you turn them on"],
+  plug: ["<b>Agreeing turns on</b> coding sessions, and what you leave switched on here", "you can turn any of them off later in Settings", "anyone near the computer can answer it by voice", "for a few seconds after it asks, it listens for that answer without its name", "it keeps your voiceprint and keeps refining it from requests it is sure are yours (numbers, never audio), and it keeps the words you correct", "Other computers and commands</b><span id=\"targets-note\"> are off until you turn them on"],
 };
 
 /** Each CONSENT_CHANGES line beside the full text's words it shortens (home-welcome.test.ts checks every pair against the page). */
 export const CONSENT_CHANGE_SOURCES: Readonly<Record<number, readonly string[]>> = {
+  17: ["<b>Coding sessions</b> work in a folder you choose, with GitHub Copilot's own tools", "a session reads and changes the files there and runs commands, asking you first as its permission mode says", "Where this computer has a sandbox, a session's commands run inside it", "What a session reads, what its commands print and what you write to it go to", "on this computer until you delete the session or choose Forget everything", "<b>Agreeing turns on</b> coding sessions"],
   13: ["If you choose Save projects, Ember encrypts project names, goals and session outcomes on this computer until you choose Forget saved projects or Forget everything. Opening a checkpoint never resumes work."],
   2: ["it keeps your voiceprint and keeps refining it from requests it is sure are yours", "it keeps the words you correct"],
   3: ["or choose Listen once for one request"],
@@ -236,7 +245,7 @@ export const CONSENT_CHANGE_SOURCES: Readonly<Record<number, readonly string[]>>
   6: ["Once you call Ember it keeps listening through the conversation, and what it hears there goes to", "as text, without its name"],
   7: ["unless you turn on “Keep my recent conversation” under Conversation: then its latest messages stay on this computer"],
   8: ["While one of Ember's questions is up, anyone near the computer can answer it by voice", "for a few seconds after it asks, it listens for that answer without its name", "with Voice Match on, only your voice can say yes"],
-  9: ["<b>Agreeing turns on</b> what you leave switched on here", "It asks before acting</b> in an app unless you turn on Interactive", "Settings you chose before stay as they are."],
+  9: ["<b>Agreeing turns on</b> coding sessions, and what you leave switched on here", "It asks before acting</b> in an app unless you turn on Interactive", "Settings you chose before stay as they are."],
   12: ["It asks before a command it knows is dangerous"],
   11: ["and then still before anything risky there", "It asks before a command it knows is dangerous and before code it can't read", "A command it doesn't know runs, and it tells you.", "Assisted and Autopilot, if you choose them later in settings, ask less."],
   10: ["If you give Ember a login, a card or contact details in its Secure Form, it keeps them in its vault on this computer, locked with your computer's keyring, until you forget them", "Only in Autopilot, it can fill in a login, a card or contact details from its vault, which the AI model never sees."],

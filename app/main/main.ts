@@ -154,8 +154,9 @@ import type { ExtensionsApi } from "../shared/extensions";
 import { RoutineBook, countStoredRoutines, routinesFile } from "./agent/routines";
 import { reminderNotification, type Reminder } from "./agent/reminders";
 import { ReminderChangeSchema } from "../shared/reminders";
-import { dockMenuItems, jumpListTasks, startView, wantsAsk } from "./launcher";
+import { dockMenuItems, jumpListTasks, startView, wantsAsk, wantsSettings } from "./launcher";
 import { companionParts, startOpens } from "./companion";
+import { codeCloseOutcome, codeCloseQuestion } from "./close-code";
 import { companionCode } from "./agent/coding-tools";
 import { announcementLine } from "./code/companion";
 import { pushLater } from "./push-later";
@@ -593,7 +594,7 @@ function start(): void {
       enrolEnded = undefined;
       forgetProject("all");
       stepAside();
-      if (greetOnClose) { greetOnClose = false; setTimeout(() => greet(), 300); }
+      if (greetOnClose) { greetOnClose = false; setTimeout(() => welcomeDone(), 300); }
     });
     home.on("closed", () => {
       cancelHomeListenOnce();
@@ -602,10 +603,10 @@ function start(): void {
       home = null;
       homeWantsLevel = false;
       stepAside();
-      if (greetOnClose) { greetOnClose = false; setTimeout(() => greet(), 300); }
+      if (greetOnClose) { greetOnClose = false; setTimeout(() => welcomeDone(), 300); }
     });
   };
-  /** Ember greets once settings closes (first run while Copilot isn't connected yet). */
+  /** First run is done once settings closes (it stayed at a setup row): Ember greets and the coding window opens then. */
   let greetOnClose = false;
   /** Ember's own approval windows (made through the targets runtime's factories below), and whether a command card is up. */
   const approvals: { prompt: BrowserWindow | null; command: BrowserWindow | null; vault: BrowserWindow | null } = { prompt: null, command: null, vault: null };
@@ -628,13 +629,15 @@ function start(): void {
   };
   const homeOpen = () => !!home && !home.isDestroyed() && home.isVisible() && !home.isMinimized();
 
-  // Started again: settings from the keyboard, or the ask box when a launcher's Ask Ember started it with --ask (D-45b),
-  // on a first start's terms: once Ember is set up, and in a desktop session it can use (else settings and their check).
+  // Started again: the coding window (the app once set up, docs/CODING-APP.md §4), settings for a launcher's Settings
+  // entry (--show-settings), before first run is done or while coding sessions are off, or the ask box when a
+  // launcher's Ask Ember started it with --ask (D-45b), on a first start's terms: once Ember is set up, and in a desktop
+  // session it can use (else settings and their check).
   app.on("second-instance", (_e, argv) => {
     const ask = wantsAsk(argv);
     log.info("instance.second", ask ? { ask } : {});
     const view = ask ? startView({ onboarded: settings.get().onboarded, showSettings: false, atLogin: false, sessionProblem: !!sessionGreeting(readEnvironment()), ask }) : "settings";
-    if (view === "ask") openAsk({ source: "launcher" }); else if (ask || !showCode()) showHomeFromKeys();
+    if (view === "ask") openAsk({ source: "launcher" }); else if (ask || wantsSettings(argv) || !settings.get().onboarded || !showCode()) showHomeFromKeys();
   });
 
   // No page may open windows or navigate away from our bundled files.
@@ -1582,7 +1585,37 @@ function start(): void {
   const codeWindows = new CodeWindows(isTrustedSender);
   // The coding window (docs/CODING-APP.md §4): opened only while coding sessions are on, and registered with the hub's
   // channels for as long as it is open. False when they are off or the window couldn't open: the caller shows Home.
-  const showCode = (): boolean => settings.get().code.enabled && !!openCodeWindow(platform.os, { register: registerCode });
+  const showCode = (): boolean => settings.get().code.enabled && !!openCode();
+  /**
+   * Opens (or brings forward) the coding window, and watches its closing once (close-code.ts): with the companion off it
+   * is the app, so on Linux and Windows closing it quits Ember, after asking once, in place, while a session works.
+   */
+  const codeWatched = new WeakSet<BrowserWindow>();
+  let codeClosing = false;
+  const openCode = (): BrowserWindow | null => {
+    const win = openCodeWindow(platform.os, { register: registerCode });
+    if (!win || codeWatched.has(win)) return win;
+    codeWatched.add(win);
+    win.on("close", e => {
+      if (quitting || sessionEnding || codeClosing) return;
+      const outcome = codeCloseOutcome({ companion: companionParts(settings.get()).overlay, quitsWithLastWindow: sys.lifecycle.quitsWithLastWindow,
+        settingsShown: homeOpen(), working: codeRef?.working() ?? 0 });
+      if (outcome === "close") return;
+      if (outcome === "quit") { setImmediate(() => app.quit()); return; }
+      e.preventDefault();
+      const q = codeCloseQuestion(codeRef?.working() ?? 1);
+      void dialog.showMessageBox(win, { type: "question", buttons: q.buttons, defaultId: 0, cancelId: 0, title: q.title, message: q.message, detail: q.detail })
+        .then(({ response }) => {
+          if (response === 1) { app.quit(); return; }
+          // Kept working: the window goes, Ember and its sessions stay (a start by hand opens the window again).
+          codeClosing = true;
+          try { if (!win.isDestroyed()) win.close(); } finally { codeClosing = false; }
+        }, err => log.warn("code.close_question_failed", { err }));
+    });
+    return win;
+  };
+  /** First run just finished: Ember greets (with the companion on) and the coding window, the app, opens. */
+  const welcomeDone = () => { greet(); showCode(); };
   /**
    * A coding session's request opened (CodeHub's `request` emit): with the companion on, Ember says so in the bubble
    * and, where replies are spoken, aloud, in its own words from the request's kind and the project's name
@@ -1605,7 +1638,7 @@ function start(): void {
   };
   /** The coding window brought forward on session `id` (the companion's show_coding_session, an announcement's Open). */
   const showCodeSession = (id: string): boolean => {
-    const win = settings.get().code.enabled ? openCodeWindow(platform.os, { register: registerCode }) : null;
+    const win = settings.get().code.enabled ? openCode() : null;
     if (!win) return false;
     const tell = () => { if (!win.isDestroyed()) win.webContents.send(CODE_IPC.show, id); };
     if (win.webContents.isLoading()) win.webContents.once("did-finish-load", tell); else tell();
@@ -3361,9 +3394,10 @@ function start(): void {
   };
   settings.onChange(s => {
     if (s.onboarded && !wasOnboarded) {
-      // Setup finished: get out of the way so the user sees Ember say hello. If Copilot isn't connected, the window
-      // stays and shows how to connect (asking would only say "not connected"); if a setup row holds Ember back (a
-      // permission, screen reading), it stays at the setup check (review #95).
+      // Setup finished: get out of the way so the user sees Ember say hello and the coding window, the app, opens. If
+      // Copilot isn't connected, the window stays and shows how to connect (asking would only say "not connected"); if
+      // a setup row holds Ember back (a permission, screen reading), it stays at the setup check (review #95), and the
+      // rest follows once it closes.
       void settledPhase().then(phase => {
         const where = settingsSection(phase, setupRows());
         if (where) {
@@ -3377,7 +3411,7 @@ function start(): void {
           home.close();
           return;
         }
-        greet();
+        welcomeDone();
       });
     }
     // The handle's word follows: "Finish setting up" until first run is done, the agent's own after (first-run-8).
@@ -3617,7 +3651,7 @@ function start(): void {
     // logged once set (the smoke test requires it on its OS).
     try {
       if (platform.os === "win32") log.info("launcher.tasks", { ok: app.setUserTasks(jumpListTasks({ execPath: process.execPath, appPath: app.getAppPath(), packaged: app.isPackaged })) });
-      if (platform.os === "darwin" && app.dock) { app.dock.setMenu(Menu.buildFromTemplate(dockMenuItems(() => openAsk({ source: "launcher" })))); log.info("launcher.dock", {}); }
+      if (platform.os === "darwin" && app.dock) { app.dock.setMenu(Menu.buildFromTemplate(dockMenuItems(() => openAsk({ source: "launcher" }), () => showHomeFromKeys()))); log.info("launcher.dock", {}); }
     } catch (err) {
       log.warn("launcher.tasks_failed", { err });
     }
@@ -4478,7 +4512,7 @@ function start(): void {
     // Started by the user (the launcher, a terminal) once set up, Ember greets, and settings opens only while a setup
     // row needs them; by a launcher's Ask Ember (--ask), the ask box; started at login (--autostart), Ember only greets,
     // unless the desktop session is one Ember can't use (a Wayland login after an Xorg one): then the check is shown.
-    const view = startView({ onboarded: settings.get().onboarded, showSettings: process.argv.includes("--show-settings"), atLogin, sessionProblem: !!sessionGreeting(env), ask: wantsAsk(process.argv),
+    const view = startView({ onboarded: settings.get().onboarded, showSettings: wantsSettings(process.argv), atLogin, sessionProblem: !!sessionGreeting(env), ask: wantsAsk(process.argv),
       setupNeeded: env.checks.some(needsUser) });
     // What opens (companion.ts startOpens): with the companion on, as before, and the coding window beside it for a start
     // by hand while coding sessions are on; with it off, the coding window is the app, or settings with both off.

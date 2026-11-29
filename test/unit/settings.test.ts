@@ -337,13 +337,15 @@ describe("sending screenshots for tasks (safety-privacy-7)", () => {
 });
 
 describe("coding sessions' setting", () => {
-  it("is off by default, kept on once turned on, and a bad value is repaired to off", () => {
-    expect(DEFAULT_SETTINGS.code).toEqual({ enabled: false });
+  it("is on by default, for an existing file without it too, kept off once turned off, and a bad value is repaired to on (owner decision of 2026-11-28)", () => {
+    expect(DEFAULT_SETTINGS.code).toEqual({ enabled: true });
+    fs.writeFileSync(file, JSON.stringify({ onboarded: true, speak: false }));
+    expect(new SettingsStore(file).load().settings.code.enabled).toBe(true);
     const s = new SettingsStore(file);
     s.load();
-    s.update({ code: { enabled: true } });
-    expect(new SettingsStore(file).load().settings.code.enabled).toBe(true);
+    s.update({ code: { enabled: false } });
+    expect(new SettingsStore(file).load().settings.code.enabled).toBe(false);
     fs.writeFileSync(file, JSON.stringify({ code: { enabled: 1 }, speak: false }));
-    expect(new SettingsStore(file).load().settings).toMatchObject({ code: { enabled: false }, speak: false });
+    expect(new SettingsStore(file).load().settings).toMatchObject({ code: { enabled: true }, speak: false });
   });
 });

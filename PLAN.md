@@ -5006,3 +5006,11 @@ from a user's disk at start-up.
   branches where those hold no commit of their own (otherwise the branch stays and Home says so), and empties the index
   (app/main/code/forget.ts). A part that fails is named, and Forget again retries. Sign-out and an account change only
   stop and let sessions go, as before.
+- **Coding sessions are on by default, and the coding window is the app.** `settings.code.enabled` defaults to on (a
+  file that says off keeps it off). A start by hand, a second start and the end of first run open the coding window;
+  Home opens as settings from Customise, the settings shortcut, the launchers' new **Settings…** entry
+  (`--show-settings`) or where setup needs it. With the companion off, closing the coding window quits Ember on Linux
+  and Windows (the platform's `quitsWithLastWindow`; macOS apps stay open), asking once first while a session works.
+  First run introduces the coding agent first and offers the companion with its own switch, off for a new user, its
+  rows only once it is on. Consent 17: "Before Ember starts" now opens with what a coding session reads, runs, sends
+  and keeps, and where, and its window-reading line is the companion's.
