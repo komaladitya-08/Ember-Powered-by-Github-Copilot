@@ -20,16 +20,22 @@ import { EXPORT_ACTION, HANDOFF_ACTION } from "./copy-storage";
 import { exportSession, handoff } from "./lifecycle";
 import { mountCustomise, sectionId } from "./customise";
 import "./customise-sections";
+import { mountDock } from "./dock";
+import { mountLane } from "./lane";
+import { OPEN_TAB_EVENT, REWIND_AT_EVENT } from "./message-actions";
 import { byId, setText } from "./dom";
 import { mountPalette, primaryKey, slashAction, type PaletteAction } from "./palette";
 import { mountPanel, panelTabs } from "./panel";
 import "./panel-files";
 import "./panel-terminal";
 import "./panel-tasks";
-import { mountSidebar } from "./sidebar";
+import { adjacentSession, mountSidebar } from "./sidebar";
+import { mountShortcutsSheet } from "./shortcuts-sheet";
+import { JUMP_LATEST, NEXT_SESSION, PREVIOUS_SESSION, RENAME_SESSION, SHORTCUTS_TITLE, chordWords } from "./copy-session";
 import { mountStart } from "./start";
 import { allPending, setArchivedView, shownSession, type CodeState, type MainView } from "./store";
 import { mountTranscript } from "./transcript-view";
+import { mountWorkingLine } from "./working-line";
 
 declare global { interface Window { emberCode?: EmberCodeApi; __emberCode?: { app: CodeApp; setMicHeld(on: boolean): void } } }
 
@@ -64,15 +70,35 @@ function start(api: EmberCodeApi): void {
   const composer = mountComposer(app);
   const panel = mountPanel(app);
   const transcript = mountTranscript(app, byId("transcript"));
+  const dock = mountDock(app);
 
   const newSession = (projectId?: string) => { app.showView({ kind: "start", ...(projectId ? { projectId } : {}) }); app.draw(); startView.focus(); closeDrawer(); };
   const openCustomise = (section = sectionId("Models")) => { app.showView({ kind: "customise", section }); app.draw(); customise.focus(); closeDrawer(); };
-  app.add(mountSidebar(app, { onNewSession: newSession, onCustomise: () => openCustomise() }));
+  const sidebarView = mountSidebar(app, {
+    onNewSession: newSession, onCustomise: () => openCustomise(),
+    onFork: id => { void app.fork(id); },
+    // Delete asks again in the palette, keeping it first (as the palette's own Delete does).
+    onDelete: id => { removing = id; palette.open(); },
+  });
+  app.add(sidebarView);
+  const mac = primaryKey(navigator.userAgent) === "Command";
+  const modName = primaryKey(navigator.userAgent);
+  const sheet = mountShortcutsSheet(modName);
+  /** Show the session above or below in the sidebar's order (Alt+Up, Alt+Down). */
+  const nextSession = (dir: 1 | -1) => {
+    const v = app.state.view;
+    const id = adjacentSession(app.state, v.kind === "session" ? v.id : null, dir);
+    if (id) void app.openSession(id).then(() => app.draw());
+  };
   app.add(startView);
   app.add(customise);
   app.add(composer);
   app.add(panel);
   app.add({ render: (s, prev) => transcript.render(s, prev) });
+  const working = mountWorkingLine(byId("transcript"));
+  app.add({ render: s => working.render(s) });
+  app.add(dock);
+  app.add(mountLane(app, { openTab: id => { panel.select(id); app.draw(); } }));
 
   // ───── The main area: which view is up, the session's header, the needs-you bar ─────
   const views = { session: byId("session-view"), start: byId("start-view"), customise: byId("customise-view"), none: byId("empty-view") };
@@ -125,13 +151,22 @@ function start(api: EmberCodeApi): void {
     if (!first) return;
     void app.openSession(first.sessionId).then(() => {
       app.draw();
-      const card = transcript.firstOpenRequest();
-      if (!card) return;
-      card.scrollIntoView({ block: "nearest" });
-      (card.querySelector<HTMLElement>(".card-actions button:not(:disabled), textarea, input, select") ?? card).focus();
+      // The request waits in the dock, in the composer's place.
+      transcript.firstOpenRequest()?.scrollIntoView({ block: "nearest" });
+      dock.focusFirst();
     });
   });
   byId("transcript").addEventListener("keydown", e => { if (e.key === "Escape") composer.focus(); });
+  // A turn's "3 files changed" opens the panel on Changes.
+  document.addEventListener(OPEN_TAB_EVENT, e => { const id = (e as CustomEvent<string>).detail; if (typeof id === "string") { panel.select(id); app.draw(); } });
+  // A message's "Rewind to here": the panel opens on Changes, whose rewind then opens at that message.
+  document.addEventListener(REWIND_AT_EVENT, e => {
+    const d = (e as CustomEvent<{ sessionId: string; eventId: string; opened?: boolean }>).detail;
+    if (!d || d.opened) return;
+    panel.select("changes");
+    app.draw();
+    document.dispatchEvent(new CustomEvent(REWIND_AT_EVENT, { detail: { ...d, opened: true } }));
+  });
   // The window coming back to the front with a session shown is a look at it; going behind, the next one marks again.
   window.addEventListener("focus", () => { const v = app.state.view; if (v.kind === "session") app.markRead(v.id); });
   window.addEventListener("blur", () => app.unmarkRead());
@@ -195,11 +230,17 @@ function start(api: EmberCodeApi): void {
       ...panelTabs().map(t => ({ id: `tab:${t.id}`, label: paletteTab(TAB_NAMES[t.id] ?? t.label), run: () => panel.select(t.id) })),
       { id: "customise", label: CUSTOMISE, run: () => openCustomise() },
       { id: "stop-all", label: PALETTE_ACTIONS.stopAll, run: () => app.stopAll() },
+      { id: "shortcuts", label: SHORTCUTS_TITLE, detail: chordWords([modName, "/"]), run: () => sheet.open() },
+      { id: "prev-session", label: PREVIOUS_SESSION, detail: chordWords(["Alt", "Up"]), run: () => nextSession(-1) },
+      { id: "next-session", label: NEXT_SESSION, detail: chordWords(["Alt", "Down"]), run: () => nextSession(1) },
     ];
+    list[0] = { ...list[0], detail: chordWords([modName, "N"]) };
     if (row) {
       list.splice(1, 0, { id: "composer", label: PALETTE_ACTIONS.focusComposer, run: () => composer.focus() }, { id: "attach", label: PALETTE_ACTIONS.attach, run: () => composer.attach() });
       if (s.transcripts[row.id]?.busy || row.busy) list.push({ id: "stop", label: PALETTE_ACTIONS.stop, run: () => { void app.interrupt(row.id); } });
       list.push(
+        { id: "rename", label: RENAME_SESSION, detail: chordWords(["F2"]), run: () => { closeDrawer(); sidebarView.rename(row.id); } },
+        { id: "jump", label: JUMP_LATEST, detail: chordWords(["End"]), run: () => { byId("transcript").focus(); byId("transcript").dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })); } },
         { id: "fork", label: PALETTE_ACTIONS.fork, run: () => { void app.fork(row.id); } },
         { id: "handoff", label: HANDOFF_ACTION, run: () => { void handoff(app, row).then(id => { if (id) composer.focus(); }); } },
         ...(app.api.exportSession ? [{ id: "export", label: EXPORT_ACTION, run: () => { void exportSession(app, row); } }] : []),
@@ -212,7 +253,14 @@ function start(api: EmberCodeApi): void {
   const palette = mountPalette(app, actions);
   byId("palette-button").addEventListener("click", () => { removing = null; palette.open(); });
   document.addEventListener("keydown", e => {
-    if (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) { e.preventDefault(); if (palette.isOpen()) palette.close(); else { removing = null; palette.open(); } }
+    const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+    if (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) { e.preventDefault(); if (palette.isOpen()) palette.close(); else { removing = null; palette.open(); } return; }
+    if (palette.isOpen() || sheet.isOpen()) return;
+    if (e.key === "/" && mod && !e.altKey && !e.shiftKey) { e.preventDefault(); sheet.open(); return; }
+    if (e.key.toLowerCase() === "n" && mod && !e.altKey && !e.shiftKey) { e.preventDefault(); newSession(); return; }
+    // Alt+Up and Alt+Down move between sessions, never while typing in a field (there the keys are the field's).
+    const inField = !!(e.target as HTMLElement | null)?.closest?.("textarea, input, select, [contenteditable]");
+    if ((e.key === "ArrowUp" || e.key === "ArrowDown") && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !inField) { e.preventDefault(); nextSession(e.key === "ArrowDown" ? 1 : -1); }
   });
 
   void app.refresh();

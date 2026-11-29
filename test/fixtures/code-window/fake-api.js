@@ -76,6 +76,86 @@
     emit(sid, "assistant.turn_end", { turnId: "t0" });
   })();
 
+  // ── A long session and one with several requests waiting (only when a journey or a render check sets
+  //    window.__fakeRich before this script loads, so the other journeys' lists stay as they were): several turns,
+  //    grouped reads and searches, a command with long output, edits to several files, a sub-agent, a plan, a failed
+  //    turn, three requests of different kinds and a queue. ──
+  if (window.__fakeRich) {
+    sessions.set("s-long", row({ id: "s-long", name: "Add rate limiting to the API", updatedAt: now - 60_000 }));
+    sessions.set("s-review", row({ id: "s-review", name: "Review the release branch", busy: true, updatedAt: now - 30_000 }));
+    const sid = "s-long";
+    const t = (ms) => new Date(now - 3_000_000 + ms).toISOString();
+    let clock = 0;
+    const at = (type, data, extra = {}) => { clock += 4_000; emit(sid, type, data, { timestamp: t(clock), ...extra }); };
+    at("session.start", { sessionId: sid, selectedModel: "gpt-5.5", reasoningEffort: "medium", copilotVersion: "1.0.97", producer: "ember", startTime: t(0), version: 1 });
+    at("user.message", { content: "Add rate limiting to the public API: 100 requests a minute per key, and tell clients when to retry.", messageId: "lm1" });
+    at("assistant.turn_start", { turnId: "lt1" });
+    at("assistant.reasoning", { reasoningId: "lr1", content: "Find where requests come in, then whether there is a store for counters." });
+    at("tool.execution_start", { toolCallId: "l1", toolName: "glob", arguments: { pattern: "src/**/*.ts" } });
+    at("tool.execution_complete", { toolCallId: "l1", success: true, result: { content: "src/server.ts\nsrc/routes/api.ts\nsrc/store.ts" } });
+    at("tool.execution_start", { toolCallId: "l2", toolName: "view", arguments: { path: "/home/me/work/app/src/server.ts" } });
+    at("tool.execution_complete", { toolCallId: "l2", success: true, result: { content: "…" } });
+    at("tool.execution_start", { toolCallId: "l3", toolName: "view", arguments: { path: "/home/me/work/app/src/routes/api.ts" } });
+    at("tool.execution_complete", { toolCallId: "l3", success: true, result: { content: "…" } });
+    at("tool.execution_start", { toolCallId: "l4", toolName: "grep", arguments: { pattern: "redis", path: "src" } });
+    at("tool.execution_complete", { toolCallId: "l4", success: true, result: { content: "src/store.ts:3: import { createClient } from \"redis\";" } });
+    at("tool.execution_start", { toolCallId: "l5", toolName: "view", arguments: { path: "/home/me/work/app/src/store.ts" } });
+    at("tool.execution_complete", { toolCallId: "l5", success: true, result: { content: "…" } });
+    at("assistant.message", { messageId: "la1", content: "Requests come in through `src/server.ts`, and `src/store.ts` already holds a Redis client. I'll add a fixed-window limiter as middleware:\n\n- **100 requests a minute** per API key, counted in Redis with `INCR` and `EXPIRE`\n- a `429` with `Retry-After` when the window is full\n- `RateLimit-*` headers on every answer\n\n```ts\nexport function limit(store: Store, perMinute = 100) {\n  return async (req: Request, res: Response, next: NextFunction) => {\n    const key = `rate:${req.apiKey}:${Math.floor(Date.now() / 60_000)}`;\n    const used = await store.incr(key, 60);\n    res.setHeader(\"RateLimit-Remaining\", String(Math.max(0, perMinute - used)));\n    if (used > perMinute) return res.status(429).set(\"Retry-After\", \"60\").end();\n    next();\n  };\n}\n```" });
+    at("tool.execution_start", { toolCallId: "l6", toolName: "create", arguments: { path: "/home/me/work/app/src/limit.ts", file_text: "import type { Store } from \"./store\";\n\nexport function limit(store: Store, perMinute = 100) {\n  return async (req, res, next) => {\n    const used = await store.incr(`rate:${req.apiKey}`, 60);\n    if (used > perMinute) return res.status(429).set(\"Retry-After\", \"60\").end();\n    next();\n  };\n}\n" } });
+    at("tool.execution_complete", { toolCallId: "l6", success: true, fileEdits: [{ path: "/home/me/work/app/src/limit.ts", kind: "create" }] });
+    at("tool.execution_start", { toolCallId: "l7", toolName: "edit", arguments: { path: "/home/me/work/app/src/server.ts", old_str: "app.use(router);", new_str: "app.use(limit(store));\napp.use(router);" } });
+    at("tool.execution_complete", { toolCallId: "l7", success: true, fileEdits: [{ path: "/home/me/work/app/src/server.ts", kind: "edit" }] });
+    at("tool.execution_start", { toolCallId: "l8", toolName: "edit", arguments: { path: "/home/me/work/app/src/store.ts", old_str: "export interface Store {\n  get(key: string): Promise<string | null>;", new_str: "export interface Store {\n  get(key: string): Promise<string | null>;\n  incr(key: string, ttlSeconds: number): Promise<number>;" } });
+    at("tool.execution_complete", { toolCallId: "l8", success: true, fileEdits: [{ path: "/home/me/work/app/src/store.ts", kind: "edit" }] });
+    const lines = ["", "> app@1.4.0 test", "> vitest run", ""];
+    for (let i = 1; i <= 58; i++) lines.push(` \u001b[32m✓\u001b[0m test/api/route-${String(i).padStart(2, "0")}.test.ts (${(i * 7) % 40 + 3} ms)`);
+    lines.push(" \u001b[31m✗\u001b[0m test/api/limit.test.ts > answers 429 after 100 requests", "   expected 200 to be 429", "", " Test Files  1 failed | 58 passed (59)", "      Tests  1 failed | 212 passed (213)", "   Duration  4.81 s");
+    at("tool.execution_start", { toolCallId: "l9", toolName: "bash", arguments: { command: "npm test", description: "Run the whole test suite" }, shellToolInfo: { displayCommand: "npm test" } });
+    at("tool.execution_complete", { toolCallId: "l9", success: false, shellExecution: { exitCode: 1 }, sandboxed: true, result: { content: lines.join("\n") } });
+    at("tool.execution_start", { toolCallId: "l10", toolName: "task", arguments: { agent_type: "explore", prompt: "Find why the limiter lets the 101st request through" } });
+    at("subagent.started", { toolCallId: "l10", agentName: "explore", agentDisplayName: "Explore", agentDescription: "Find why the limiter lets the 101st request through", model: "gpt-5.4-mini" }, { agentId: "lsub" });
+    at("tool.execution_start", { toolCallId: "ls1", toolName: "view", arguments: { path: "/home/me/work/app/test/api/limit.test.ts" } }, { agentId: "lsub" });
+    at("tool.execution_complete", { toolCallId: "ls1", success: true, result: { content: "…" } }, { agentId: "lsub" });
+    at("tool.execution_start", { toolCallId: "ls2", toolName: "grep", arguments: { pattern: "incr", path: "src" } }, { agentId: "lsub" });
+    at("tool.execution_complete", { toolCallId: "ls2", success: true, result: { content: "src/store.ts:12" } }, { agentId: "lsub" });
+    at("assistant.message", { messageId: "lsa", content: "The test's fake store starts its counter at 0 and returns the old value, so the 101st call sees 100." }, { agentId: "lsub" });
+    at("subagent.completed", { toolCallId: "l10", agentName: "explore", agentDisplayName: "Explore", durationMs: 9_400, totalToolCalls: 2 });
+    at("tool.execution_complete", { toolCallId: "l10", success: true, result: { content: "Found it." } });
+    at("tool.execution_start", { toolCallId: "l11", toolName: "edit", arguments: { path: "/home/me/work/app/test/api/fake-store.ts", old_str: "return this.n++;", new_str: "return ++this.n;" } });
+    at("tool.execution_complete", { toolCallId: "l11", success: true, fileEdits: [{ path: "/home/me/work/app/test/api/fake-store.ts", kind: "edit" }] });
+    at("tool.execution_start", { toolCallId: "l12", toolName: "bash", arguments: { command: "npm test -- limit" }, shellToolInfo: { displayCommand: "npm test -- limit" } });
+    at("tool.execution_complete", { toolCallId: "l12", success: true, shellExecution: { exitCode: 0 }, sandboxed: true, result: { content: " ✓ test/api/limit.test.ts (3 tests) 41 ms\n\n Test Files  1 passed (1)\n      Tests  3 passed (3)" } });
+    at("session.todos_changed", {});
+    at("assistant.message", { messageId: "la2", content: "Done. Every API answer now carries `RateLimit-Remaining`, and the 101st request in a minute gets a `429` with `Retry-After: 60`. The tests pass." });
+    at("assistant.turn_end", { turnId: "lt1" });
+    at("user.message", { content: "Make the limit configurable per plan, and document it.", messageId: "lm2" });
+    at("assistant.turn_start", { turnId: "lt2" });
+    at("tool.execution_start", { toolCallId: "l13", toolName: "view", arguments: { path: "/home/me/work/app/src/plans.ts" } });
+    at("tool.execution_complete", { toolCallId: "l13", success: true, result: { content: "…" } });
+    at("session.error", { errorType: "rate_limit", message: "429 Too Many Requests: upstream model quota exhausted (request id 7f3a)", remediation: undefined });
+    at("assistant.turn_end", { turnId: "lt2" });
+    // The review session: three requests of different kinds wait, and two messages are queued.
+    const rid = "s-review";
+    emit(rid, "session.start", { sessionId: rid, selectedModel: "gpt-5.5", copilotVersion: "1.0.97", producer: "ember", startTime: t(0), version: 1 });
+    emit(rid, "user.message", { content: "Check the release branch builds, and tag it if it does.", messageId: "rm1" });
+    emit(rid, "assistant.turn_start", { turnId: "rt1" });
+    emit(rid, "assistant.message", { messageId: "ra1", content: "I'll build it first." });
+    const shellReq = { requestId: "rperm-1", permissionRequest: { kind: "shell", fullCommandText: "npm run build && git tag v1.5.0", intention: "Build the release, then tag it", commands: [{ identifier: "npm run build", readOnly: false }, { identifier: "git tag v1.5.0", readOnly: false }], possiblePaths: [], possibleUrls: [], hasWriteFileRedirection: false, canOfferSessionApproval: true, toolCallId: "rc1" }, permissionMode: "manual" };
+    emit(rid, "permission.requested", shellReq);
+    const askReq = { requestId: "rask-1", question: "The changelog has no entry for 1.5.0. Should I write one before tagging?", choices: ["Yes, write it", "No, tag as it is", "Stop here"], allowFreeform: true };
+    emit(rid, "user_input.requested", askReq, eph);
+    const mcpReq = { requestId: "rperm-2", permissionRequest: { kind: "mcp", serverName: "github", toolName: "create_release", toolTitle: "Create a release", args: { tag: "v1.5.0", draft: true }, readOnly: false, toolCallId: "rc2" }, permissionMode: "manual" };
+    emit(rid, "permission.requested", mcpReq);
+    const rl = log(rid);
+    rl.queue.push({ id: "rq1", displayText: "Then open a pull request to main", kind: "message" }, { id: "rq2", displayText: "And post the link here", kind: "message" });
+    later(0, () => {
+      openRequest(rid, "permission", "rperm-1", shellReq, ["approve-once", "approve-for-session", "reject"]);
+      openRequest(rid, "user-input", "rask-1", askReq);
+      openRequest(rid, "permission", "rperm-2", mcpReq, ["approve-once", "reject"]);
+    });
+  }
+
   const DIFF = "--- a/src/login.ts\n+++ b/src/login.ts\n@@ -40,6 +40,9 @@ export async function signIn(req, res) {\n   await session.start(req, user);\n-  const redirectTo = \"/\";\n+  const next = typeof req.query.next === \"string\" ? req.query.next : \"/\";\n+  // Only a path on this site: never another host.\n+  const redirectTo = next.startsWith(\"/\") && !next.startsWith(\"//\") ? next : \"/\";\n   res.redirect(redirectTo);\n }\n";
 
   // ── The scripted turn: words, a command with its output, then a write that asks ──
@@ -487,7 +567,19 @@
     },
     async setAgentMode(id, mode) { calls.push(`agentMode:${id}:${mode}`); setRow(id, { agentMode: mode }); return { ok: true, value: { mode } }; },
     async update(id, change) { calls.push(`update:${id}:${JSON.stringify(change)}`); setRow(id, change); return { ok: true, value: sessions.get(id) }; },
-    async fork(id) { calls.push(`fork:${id}`); return { ok: false, reason: "Not in this test." }; },
+    // The SDK's fork: a new session with the source's kept events before `toEventId` (exclusive), or all of them.
+    async fork(id, o) {
+      calls.push(`fork:${id}${o?.toEventId ? `:${o.toEventId}` : ""}`);
+      const src = log(id);
+      const at = o?.toEventId ? src.kept.findIndex(e => e.event.id === o.toEventId) : src.kept.length;
+      if (at < 0) return { ok: false, reason: "That point of the session isn't there any more." };
+      const fid = `s-fork-${sessions.size}`;
+      const was = sessions.get(id);
+      sessions.set(fid, { ...was, id: fid, name: `${was.name} (fork)`, busy: false, pending: 0, unread: 0, pinned: false, parentId: id, createdAt: now, updatedAt: now });
+      const l = log(fid);
+      for (const e of src.kept.slice(0, at)) { l.seq++; l.kept.push({ sessionId: fid, seq: l.seq, event: e.event }); }
+      return { ok: true, value: sessions.get(fid) };
+    },
     async remove(id) { calls.push(`remove:${id}`); return { ok: true }; },
     async pickAttachments(id) { calls.push(`pick:${id}`); return { ok: true, value: [{ type: "file", path: "/home/me/work/app/src/oauth.ts", displayName: "oauth.ts" }] }; },
     async rpc(c) {

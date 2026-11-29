@@ -170,7 +170,7 @@ describe.skipIf(gate)("the Changes tab", () => {
     await expect.poll(() => page.locator(".ch-review-host").innerText()).toBe("Review sent to Copilot.");
 
     // The turn now runs: a git action waits in the queue, and a rewind is refused.
-    await expect.poll(() => page.evaluate(() => document.querySelector("#composer-working")?.textContent ?? "")).not.toBe("");
+    await expect.poll(() => page.evaluate(() => document.querySelector("#working-line .wl-words")?.textContent ?? "")).not.toBe("");
     await page.getByRole("button", { name: "Commit…" }).click();
     expect(await page.evaluate(() => document.activeElement?.id)).toBe("ch-commit-msg");
     await page.keyboard.type("Return people to where they were");
@@ -277,9 +277,11 @@ describe.skipIf(gate)("the Plan tab", () => {
     const reads = await count(page, "plan.readSqlTodosWithDependencies");
     await page.evaluate(() => (window as unknown as W).__fake.emit("s-login", "session.todos_changed", {}, { ephemeral: true }));
     await expect.poll(() => count(page, "plan.readSqlTodosWithDependencies")).toBe(reads + 1);
-    // An older runtime without dependencies: the rows alone, and the tab says so.
+    // An older runtime without dependencies: the rows alone, and the tab says so. (The composer's to-do capsule reads the
+    // rows too, each time the to-dos change: its read and the tab's.)
+    const plain = await count(page, "plan.readSqlTodos");
     await page.evaluate(() => { (window as unknown as W).__fake.panels.fail["plan.readSqlTodosWithDependencies"] = "Not in this runtime."; (window as unknown as W).__fake.emit("s-login", "session.todos_changed", {}, { ephemeral: true }); });
-    await expect.poll(() => count(page, "plan.readSqlTodos")).toBe(1);
+    await expect.poll(() => count(page, "plan.readSqlTodos")).toBe(plain + 2);
     await expect.poll(() => page.locator("#pl-todos-h ~ .pt-body .hint").textContent()).toBe("Dependencies between to-dos aren't available here, so they aren't shown.");
     expect(page.errors).toEqual([]);
   });

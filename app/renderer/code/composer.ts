@@ -11,13 +11,18 @@ import type { CodeApp, View } from "./app";
 import { ATTACH_EVENT, attachmentsOf } from "./attach-event";
 import { accept, completionItems, moveHighlight, slashItems, triggerAt, type CompletionItem, type Trigger } from "./completions";
 import {
-  ATTACH, BUSY_HINT, CONTEXT_LABEL, DEFAULT_EFFORT, DEFAULT_MODEL, DROP_ONLY_IMAGES, MESSAGE_LABEL, MESSAGE_PLACEHOLDER, PASTED_IMAGE, PICK_AGENT_MODE,
+  ATTACH, CONTEXT_LABEL, DEFAULT_EFFORT, DEFAULT_MODEL, DROP_ONLY_IMAGES, MESSAGE_LABEL, MESSAGE_PLACEHOLDER, PASTED_IMAGE, PICK_AGENT_MODE,
   PICK_EFFORT, PICK_MODEL, PICK_PERMISSIONS, QUEUE, QUEUE_CANCEL, QUEUE_EDIT, QUEUE_REMOVE, QUEUE_SAVE, QUEUE_SEND_NOW, SEND, SEND_HINT, STEER, STOP,
-  SUGGESTIONS, WORKING, agentModeName, blobTooBig, effortName, intentLine, lastCallWords, permissionModeName, queueItemLabel, queueTitle, removeAttachment,
-  sessionTitle, steeringLine, stopLabel, tooLong, tooManyAttachments, usageShort, usageWords,
+  SUGGESTIONS, agentModeName, blobTooBig, effortName, lastCallWords, permissionModeName, queueItemLabel, queueTitle, removeAttachment,
+  UNREACHABLE, pathTail, sessionTitle, steeringLine, stopLabel, tooLong, tooManyAttachments, usageShort, usageWords,
 } from "./copy";
-import { retryingLine } from "./copy-events";
+import { CANCEL_EDIT, CHECKING_RESTORE, EDITING_LEAD, EDIT_BUSY, EDIT_GONE, NO_RESTORE, RESTORE_FILES, busyHint, editFailed, restoreFilesHint } from "./copy-session";
+import { historyChanged, previewFrom, rewindPointsFrom, rewindResultFrom, wantRebuild } from "./changes-model";
+import { EDIT_MESSAGE_EVENT, resendMode, type MessageRef } from "./message-actions";
+import { START_WALK, atEdge, promptHistory, step, type HistoryWalk } from "./history";
 import { byId, el, idPart, setText } from "./dom";
+import { primaryKey } from "./palette";
+import { chipPicker } from "./picker";
 import { setDraft, setNote, type CodeState } from "./store";
 
 export interface Composer extends View { focus(): void; insert(text: string): void; attach(): void }
@@ -29,7 +34,6 @@ export function mountComposer(app: CodeApp): Composer {
   const popup = byId("composer-popup");
   const note = byId("composer-note");
   const hint = byId("composer-hint");
-  const working = byId("composer-working");
   const queueStrip = byId("composer-queue");
   const send = byId<HTMLButtonElement>("composer-send");
   const steer = byId<HTMLButtonElement>("composer-steer");
@@ -42,7 +46,9 @@ export function mountComposer(app: CodeApp): Composer {
   const permission = byId<HTMLSelectElement>("pick-permissions");
   byId("composer-label").textContent = MESSAGE_LABEL;
   text.placeholder = MESSAGE_PLACEHOLDER;
-  attachBtn.textContent = ATTACH;
+  attachBtn.setAttribute("aria-label", ATTACH);
+  attachBtn.title = ATTACH;
+  const mod = primaryKey(navigator.userAgent);
   steer.textContent = STEER;
   stop.textContent = STOP;
   byId("pick-model-label").textContent = PICK_MODEL;
@@ -52,6 +58,8 @@ export function mountComposer(app: CodeApp): Composer {
   agentMode.replaceChildren(...(["interactive", "plan", "autopilot"] as const).map(m => el("option", { value: m, textContent: agentModeName(m) })));
   permission.replaceChildren(...(["manual", "assisted", "allow-all"] as const).map(m => el("option", { value: m, textContent: permissionModeName(m) })));
   popup.setAttribute("aria-label", SUGGESTIONS);
+  // The pickers as chips opening a command list (picker.ts), each mirroring its select.
+  const pickDraws = [chipPicker(model, PICK_MODEL), chipPicker(effort, PICK_EFFORT), chipPicker(agentMode, PICK_AGENT_MODE), chipPicker(permission, PICK_PERMISSIONS)];
 
   let sessionId: string | null = null;
   let attachments: CodeAttachment[] = [];
@@ -60,6 +68,8 @@ export function mountComposer(app: CodeApp): Composer {
   let trigger: Trigger | null = null;
   let asked = 0;
   let editing: string | null = null;
+  /** Where Up and Down stand in the prompt history (typing starts again from the newest). */
+  let walk: HistoryWalk = START_WALK;
 
   const busy = () => {
     if (!sessionId) return false;
@@ -77,6 +87,7 @@ export function mountComposer(app: CodeApp): Composer {
       return el("span", { className: "chip", data: { kind: a.type } }, el("span", { className: "chip-name", textContent: name }), remove);
     }));
     chips.hidden = !attachments.length;
+    drawButtons();
   }
   function addAttachments(list: CodeAttachment[]): void {
     const room = CODE_LIMITS.attachments - attachments.length;
@@ -178,6 +189,55 @@ export function mountComposer(app: CodeApp): Composer {
     drawPopup();
   }
 
+  // ───── Editing a message already sent ─────
+  const editBox = byId("composer-edit");
+  let resend: { sessionId: string; eventId: string; wantFiles: boolean; canFiles: boolean | null; files: string[]; gone: boolean } | null = null;
+  function endResend(): void { resend = null; editBox.hidden = true; editBox.replaceChildren(); }
+  function drawResend(): void {
+    if (!resend) { endResend(); return; }
+    const r = resend;
+    const box = el("input", { type: "checkbox", id: "composer-edit-files", checked: r.wantFiles && r.canFiles === true, disabled: r.canFiles !== true });
+    box.addEventListener("change", () => { r.wantFiles = box.checked; });
+    const hintWords = r.gone ? EDIT_GONE : r.canFiles === null ? CHECKING_RESTORE : r.canFiles ? restoreFilesHint(r.files) : NO_RESTORE;
+    const cancel = el("button", { type: "button", className: "btn quiet small", textContent: CANCEL_EDIT });
+    cancel.addEventListener("click", () => { endResend(); text.value = ""; drawButtons(); saveDraft(); text.focus(); });
+    editBox.setAttribute("aria-label", EDITING_LEAD);
+    editBox.replaceChildren(
+      el("p", { className: "edit-lead", textContent: EDITING_LEAD }),
+      el("label", { className: "check", htmlFor: box.id }, box, RESTORE_FILES),
+      el("p", { className: "hint", id: "composer-edit-hint", textContent: hintWords }),
+      el("div", { className: "edit-actions" }, cancel));
+    box.setAttribute("aria-describedby", "composer-edit-hint");
+    editBox.hidden = false;
+  }
+  document.addEventListener(EDIT_MESSAGE_EVENT, e => {
+    const ref = (e as CustomEvent<MessageRef>).detail;
+    if (!ref || ref.sessionId !== sessionId || !ref.eventId) return;
+    resend = { sessionId: ref.sessionId, eventId: ref.eventId, wantFiles: true, canFiles: null, files: [], gone: false };
+    text.value = ref.text;
+    walk = START_WALK;
+    drawButtons();
+    saveDraft();
+    drawResend();
+    text.focus();
+    text.setSelectionRange(text.value.length, text.value.length);
+    // What going back would put back, read from the SDK as Changes' rewind reads it.
+    const mine = resend;
+    void (async () => {
+      const list = await app.rpc({ scope: "session", sessionId: ref.sessionId, method: "history.listRewindPoints" });
+      const point = list.ok ? rewindPointsFrom(list.value)?.points.find(p => p.eventId === ref.eventId) : undefined;
+      if (resend !== mine) return;
+      if (!point) { mine.gone = list.ok; mine.canFiles = false; drawResend(); return; }
+      if (!point.canRestoreFiles) { mine.canFiles = false; drawResend(); return; }
+      const pv = await app.rpc({ scope: "session", sessionId: ref.sessionId, method: "history.previewRewind", params: { eventId: ref.eventId } });
+      if (resend !== mine) return;
+      const preview = pv.ok ? previewFrom(pv.value) : null;
+      mine.canFiles = !!preview?.available;
+      mine.files = (preview?.files ?? []).map(f => pathTail(f.path));
+      drawResend();
+    })();
+  });
+
   // ───── Sending ─────
   async function submit(mode?: "enqueue" | "immediate"): Promise<void> {
     if (!sessionId) return;
@@ -185,9 +245,21 @@ export function mountComposer(app: CodeApp): Composer {
     if (!words.trim() && !attachments.length) return;
     if (words.length > CODE_LIMITS.prompt) { say(tooLong(words.length, CODE_LIMITS.prompt)); return; }
     const id = sessionId;
+    // Editing a sent message: the session goes back to before it first (and its files, where chosen and possible).
+    if (resend && resend.sessionId === id) {
+      if (busy()) { say(EDIT_BUSY); return; }
+      if (resend.gone) { say(EDIT_GONE); return; }
+      const r = await app.rpc({ scope: "session", sessionId: id, method: "history.rewind", params: { eventId: resend.eventId, mode: resendMode(resend.wantFiles, resend.canFiles === true) } });
+      if (sessionId !== id) return;
+      if (!r.ok) { say(editFailed(r.reason || UNREACHABLE)); return; }
+      if (!historyChanged(rewindResultFrom(r.value))) { say(EDIT_GONE); return; }
+      endResend();
+      app.set(s => wantRebuild(s, id));
+    }
     const sentWith = attachments.slice();
     const delivery = mode ?? (busy() ? "enqueue" : undefined);
     text.value = "";
+    walk = START_WALK;
     attachments = [];
     drawChips();
     closePopup();
@@ -200,7 +272,23 @@ export function mountComposer(app: CodeApp): Composer {
   steer.addEventListener("click", () => { void submit("immediate"); });
   stop.addEventListener("click", () => { if (sessionId) void app.interrupt(sessionId); });
 
+  /**
+   * One button at the box's end: Send when idle; while a turn runs, Stop (quiet) with the box empty, else Queue with
+   * Steer now beside it. Drawn again as words come and go, not only when the state changes.
+   */
+  function drawButtons(): void {
+    const isBusy = busy();
+    const typed = !!text.value.trim() || attachments.length > 0;
+    send.textContent = isBusy ? QUEUE : SEND;
+    send.hidden = isBusy && !typed;
+    stop.hidden = !isBusy || typed;
+    steer.hidden = !isBusy || !typed;
+    setText(hint, isBusy ? busyHint(mod) : SEND_HINT);
+  }
+
   text.addEventListener("input", () => {
+    walk = START_WALK;
+    drawButtons();
     saveDraft();
     setText(note, text.value.length > CODE_LIMITS.prompt ? tooLong(text.value.length, CODE_LIMITS.prompt) : app.state.notes[sessionId ?? ""]?.composer ?? "");
     void suggest();
@@ -211,7 +299,27 @@ export function mountComposer(app: CodeApp): Composer {
       if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey && highlight >= 0) { e.preventDefault(); take(highlight); return; }
       if (e.key === "Escape") { e.preventDefault(); closePopup(); return; }
     }
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); void submit(); }
+    if (e.isComposing) return;
+    // Up at the first line recalls an earlier message of this session; Down at the last walks forward to the draft.
+    if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && sessionId) {
+      const dir = e.key === "ArrowUp" ? "up" : "down";
+      if (!atEdge(text.value, text.selectionStart, text.selectionEnd, dir)) return;
+      const r = step(promptHistory(app.state.transcripts[sessionId]?.items ?? []), walk, dir, text.value);
+      if (!r) return;
+      e.preventDefault();
+      walk = r.walk;
+      text.value = r.text;
+      const at = dir === "up" ? 0 : r.text.length;
+      text.setSelectionRange(at, at);
+      drawButtons();
+      saveDraft();
+      return;
+    }
+    if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); void submit(); return; }
+    // Ctrl+Enter (Command+Enter on a Mac) steers the running turn with what is typed; idle, it sends.
+    if (e.key === "Enter" && !e.shiftKey && !e.altKey && (mod === "Command" ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) { e.preventDefault(); void submit(busy() ? "immediate" : undefined); return; }
+    // Escape with nothing typed stops the running turn ("Esc stops" on the working line).
+    if (e.key === "Escape" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && busy() && !text.value && !attachments.length && sessionId) { e.preventDefault(); void app.interrupt(sessionId); }
   });
   text.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== text) closePopup(); }, 0));
 
@@ -266,6 +374,8 @@ export function mountComposer(app: CodeApp): Composer {
       text.value = d?.text ?? "";
       attachments = d ? d.attachments.slice() : [];
       editing = null;
+      walk = START_WALK;
+      endResend();
       drawChips();
       closePopup();
       if (id) void app.loadCatalog();
@@ -274,12 +384,8 @@ export function mountComposer(app: CodeApp): Composer {
     const row = s.sessions.byId[id];
     const t = s.transcripts[id];
     if (prev && prev.view === s.view && prev.sessions.byId[id] === row && prev.transcripts[id] === t && prev.notes[id] === s.notes[id] && prev.catalog === s.catalog && prev.queues[id] === s.queues[id]) return;
-    const isBusy = !!t?.busy || !!row?.busy;
-    send.textContent = isBusy ? QUEUE : SEND;
-    steer.hidden = stop.hidden = !isBusy;
+    drawButtons();
     stop.setAttribute("aria-label", stopLabel(sessionTitle(row ?? { name: "" })));
-    setText(hint, isBusy ? BUSY_HINT : SEND_HINT);
-    setText(working, isBusy ? (t?.retrying ? retryingLine(t.retrying.attempt) : t?.intent ? intentLine(t.intent) : WORKING) : "");
     if (s.catalog.models !== lastModels || prev?.transcripts[id]?.model !== t?.model) {
       lastModels = s.catalog.models;
       const current = t?.model ?? row?.model ?? "";
@@ -313,12 +419,13 @@ export function mountComposer(app: CodeApp): Composer {
       setText(meter.querySelector(".meter-words")!, usageShort(t.usage.currentTokens, t.usage.tokenLimit));
     } else meter.hidden = true;
     drawQueue(s);
+    for (const d of pickDraws) d();
   }
 
   return {
     render,
     focus() { text.focus(); },
-    insert(words: string) { text.value = words; text.focus(); text.setSelectionRange(words.length, words.length); saveDraft(); void suggest(); },
+    insert(words: string) { text.value = words; text.focus(); text.setSelectionRange(words.length, words.length); drawButtons(); saveDraft(); void suggest(); },
     attach() { void attachPicked(); },
   };
 }

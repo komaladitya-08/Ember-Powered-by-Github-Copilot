@@ -4,19 +4,30 @@
  * the sidebar's note says so) and Customise…. Rows are drawn again only when what they show changes, and focus stays
  * on the control it was on across a redraw.
  */
-import type { CodeSessionRow } from "../../shared/code";
+import { CODE_LIMITS, type CodeSessionRow } from "../../shared/code";
 import type { CodeApp, View } from "./app";
 import {
   ADD_PROJECT, ARCHIVED_TITLE, BACK_TO_SESSIONS, CUSTOMISE, KEEP_PROJECT, LOADING, NEW_SESSION, OTHER_SESSIONS, PROJECT_EMPTY, REMOVE_PROJECT, SEARCH_LABEL,
   SEARCH_PLACEHOLDER, archiveLabel, archivedLink, foldProject, newSessionIn, pinLabel, removeProjectLabel, removeProjectQuestion, sessionLabel, sessionTitle,
   sidebarEmpty, statusWords, updatedWords,
 } from "./copy";
+import { ARCHIVE, DELETE, FORK, PIN, RENAME, RESTORE, UNPIN, renameLabel, sessionActions } from "./copy-session";
 import { byId, el, setText } from "./dom";
+import { menuButton } from "./menu";
 import { archivedCount, setArchivedView, setQuery, sidebarGroups, statusOf, type CodeState } from "./store";
 
-const MARK: Record<string, string | undefined> = { "needs-you": "waiting", working: "running", unread: "unread" };
+/** The session above or below `id` in the sidebar's order (its groups as shown, a folded one's sessions left out). */
+export function adjacentSession(s: CodeState, id: string | null, dir: 1 | -1): string | null {
+  const ids = sidebarGroups(s).filter(g => !s.ui.folded.includes(g.projectId) || s.query.trim()).flatMap(g => g.rows.map(r => r.id));
+  if (!ids.length) return null;
+  const at = id ? ids.indexOf(id) : -1;
+  if (at < 0) return dir === 1 ? ids[0] : ids[ids.length - 1];
+  return ids[at + dir] ?? null;
+}
 
-export function mountSidebar(app: CodeApp, opts: { onNewSession(projectId?: string): void; onCustomise(): void }): View {
+const MARK: Record<string, string | undefined> ={ "needs-you": "waiting", working: "running", unread: "unread" };
+
+export function mountSidebar(app: CodeApp, opts: { onNewSession(projectId?: string): void; onCustomise(): void; onFork(id: string): void; onDelete(id: string): void }): View & { rename(id: string): void } {
   const list = byId("side-list");
   const search = byId<HTMLInputElement>("side-search");
   const note = byId("side-note");
@@ -51,12 +62,44 @@ export function mountSidebar(app: CodeApp, opts: { onNewSession(projectId?: stri
 
   const rowEls = new Map<string, { li: HTMLLIElement; sig: string }>();
   let drawnSig = "";
+  /** The session whose name is being changed in place, if any. */
+  let renaming: string | null = null;
+
+  function startRename(id: string): void {
+    renaming = id;
+    rowEls.delete(id);
+    drawnSig = "";
+    render(app.state, null);
+    list.querySelector<HTMLInputElement>(".s-rename")?.select();
+  }
+  /** The name in a field: Enter keeps it, Escape (or leaving it empty) keeps the old one; focus goes back to the row. */
+  function renameField(row: CodeSessionRow): HTMLElement {
+    const input = el("input", { type: "text", className: "s-rename", value: row.name, maxLength: CODE_LIMITS.name, attrs: { "aria-label": renameLabel(sessionTitle(row)) }, data: { focus: "rename" } });
+    let done = false;
+    const end = (save: boolean) => {
+      if (done) return;
+      done = true;
+      const name = input.value.trim();
+      renaming = null;
+      rowEls.delete(row.id);
+      drawnSig = "";
+      if (save && name && name !== row.name) void app.updateRow(row.id, { name });
+      render(app.state, null);
+      list.querySelector<HTMLElement>(`[data-session="${CSS.escape(row.id)}"] .s-open`)?.focus();
+    };
+    input.addEventListener("keydown", e => {
+      if (e.key === "Enter") { e.preventDefault(); end(true); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); end(false); }
+    });
+    input.addEventListener("blur", () => end(true));
+    return input;
+  }
 
   function rowItem(s: CodeState, row: CodeSessionRow): HTMLLIElement {
     const status = statusOf(s, row);
     const shown = s.view.kind === "session" && s.view.id === row.id;
     const title = sessionTitle(row);
-    const sig = JSON.stringify([title, row.branch, row.isolation, row.pinned, row.archived, status, shown, Math.floor(row.updatedAt / 60_000)]);
+    const sig = JSON.stringify([title, row.branch, row.isolation, row.pinned, row.archived, status, shown, Math.floor(row.updatedAt / 60_000), renaming === row.id]);
     const had = rowEls.get(row.id);
     if (had && had.sig === sig) return had.li;
     const open = el("button", { type: "button", className: "s-open", attrs: { "aria-label": sessionLabel(row, status), ...(shown ? { "aria-current": "true" } : {}) }, data: { session: row.id, focus: "open" } });
@@ -77,7 +120,17 @@ export function mountSidebar(app: CodeApp, opts: { onNewSession(projectId?: stri
     pin.addEventListener("click", () => { void app.updateRow(row.id, { pinned: !row.pinned }); });
     const archive = el("button", { type: "button", className: "s-act s-archive", attrs: { "aria-label": archiveLabel(title, row.archived), title: archiveLabel(title, row.archived) }, data: { focus: "archive", archived: String(row.archived) } });
     archive.addEventListener("click", () => { void app.updateRow(row.id, { archived: !row.archived }); });
-    const li = el("li", { className: `s-row${shown ? " current" : ""}${row.pinned ? " pinned" : ""}` }, open, pin, archive);
+    // Rename (F2 or a double click too), pin, archive, fork and delete, in a row menu as in the palette.
+    const more = menuButton(sessionActions(title), () => [
+      { id: "rename", label: RENAME, run: () => startRename(row.id) },
+      { id: "pin", label: row.pinned ? UNPIN : PIN, run: () => { void app.updateRow(row.id, { pinned: !row.pinned }); } },
+      { id: "archive", label: row.archived ? RESTORE : ARCHIVE, run: () => { void app.updateRow(row.id, { archived: !row.archived }); } },
+      { id: "fork", label: FORK, run: () => opts.onFork(row.id) },
+      { id: "delete", label: DELETE, run: () => opts.onDelete(row.id) },
+    ], { className: "s-more", focus: "more", align: "end" });
+    open.addEventListener("dblclick", e => { e.preventDefault(); startRename(row.id); });
+    open.addEventListener("keydown", e => { if (e.key === "F2" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); startRename(row.id); } });
+    const li = el("li", { className: `s-row${shown ? " current" : ""}${row.pinned ? " pinned" : ""}` }, renaming === row.id ? renameField(row) : open, pin, archive, more);
     li.dataset.session = row.id;
     const focused = had && document.activeElement && had.li.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.focus : undefined;
     if (had) had.li.replaceWith(li);
@@ -152,5 +205,5 @@ export function mountSidebar(app: CodeApp, opts: { onNewSession(projectId?: stri
     else if (focusedName && document.activeElement === document.body) list.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focusedName)}"]`)?.focus();
   }
 
-  return { render };
+  return { render, rename: startRename };
 }

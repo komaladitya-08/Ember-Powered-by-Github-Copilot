@@ -24,7 +24,9 @@ export function revealInTranscript(app: CodeApp, key: string): boolean {
   if (window.matchMedia("(max-width: 1079px)").matches) { app.setUi({ panelOpen: false }); app.draw(); }
   const row = document.querySelector<HTMLElement>(`#transcript li[data-key="${CSS.escape(key)}"]`);
   if (!row) return false;
-  const target = row.querySelector<HTMLElement>(".tool, .card, .msg") ?? row;
+  // A call folded into an activity row: the row opens to show its line, which takes the focus.
+  for (let d = row.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
+  const target = row.querySelector<HTMLElement>(":scope > details > summary, .tool, .card, .msg") ?? row;
   if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
   target.scrollIntoView({ block: "center" });
   // focusVisible: the press may have been a click, and the row must still show where focus went.

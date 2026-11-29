@@ -28,6 +28,10 @@ export interface UserItem extends Base {
   /** The attachments' names as shown (never paths to act on). */
   attachments: string[];
   messageId?: string;
+  /** The SDK's id of its `user.message` event (what a rewind or a fork names), once the SDK has sent it. */
+  eventId?: string;
+  /** When the SDK took it (its event's timestamp): a turn's summary counts from here. */
+  at?: string;
   source?: string;
   agentMode?: string;
   /** Shown at once from the window's own send, before the SDK's `user.message` confirms it. */
@@ -41,6 +45,8 @@ export interface AssistantItem extends Base {
   kind: "assistant"; messageId: string; text: string; streaming: boolean;
   /** The sources the reply cites (`enableCitations`: `citations.sources`), as the SDK named them. */
   sources?: Source[];
+  /** When it was whole (its `assistant.message`'s timestamp). */
+  at?: string;
 }
 /** A source a reply cites: its title, and the web address or file it is, as the SDK sent them (shown; opened through main). */
 export interface Source { title: string; url?: string; path?: string }
@@ -135,6 +141,8 @@ export interface Transcript {
   items: readonly Item[];
   /** A turn is under way (from `assistant.turn_start` to `session.idle`). */
   busy: boolean;
+  /** When the turn under way began: the first `assistant.turn_start` since the person's last message (its timestamp). */
+  turnStartedAt?: string;
   intent?: string;
   usage?: { currentTokens: number; tokenLimit: number; messagesLength?: number };
   lastCall?: { model?: string; inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cost?: number };
@@ -360,16 +368,18 @@ export function reduceEvent(t: Transcript, e: CodeSdkEvent): Transcript {
       const names = arr(d, "attachments").map(a => str(a, "displayName") ?? (str(a, "path") ?? str(a, "filePath") ?? "").split(/[\\/]/).pop() ?? str(a, "type") ?? "").filter(Boolean);
       const messageId = str(d, "messageId");
       const confirmed: Omit<UserItem, "key"> = {
-        kind: "user", ...at, text, attachments: names, ...(messageId ? { messageId } : {}),
+        kind: "user", ...at, text, attachments: names, ...(messageId ? { messageId } : {}), eventId: e.id, ...(e.timestamp ? { at: e.timestamp } : {}),
         ...(str(d, "source") ? { source: str(d, "source") } : {}), ...(str(d, "agentMode") ? { agentMode: str(d, "agentMode") } : {}),
       };
       // The window's own message, shown as it was sent, is this one: by its id, else the first unconfirmed with these words.
       const local = (i: Item): i is UserItem => i.kind === "user" && !!i.local && (messageId ? i.messageId === messageId || (!i.messageId && i.text === text) : i.text === text);
       const had = t.items.find(local);
+      // The person's message starts the next turn's clock afresh (a replayed history has no session.idle to end it).
+      if (mine && t.turnStartedAt) t = { ...t, turnStartedAt: undefined };
       if (had) return { ...t, items: update(t.items, (i): i is UserItem => i === had, r => ({ ...confirmed, key: r.key, ...(r.delivery ? { delivery: r.delivery } : {}) })) };
       return append(t, { ...confirmed, key });
     }
-    case "assistant.turn_start": return mine ? { ...t, busy: true } : t;
+    case "assistant.turn_start": return mine ? { ...t, busy: true, ...(!t.turnStartedAt && e.timestamp ? { turnStartedAt: e.timestamp } : {}) } : t;
     case "assistant.turn_end": return t;
     case "assistant.intent": return mine && str(d, "intent") ? { ...t, intent: str(d, "intent") } : t;
     case "assistant.message_start": {
@@ -387,10 +397,11 @@ export function reduceEvent(t: Transcript, e: CodeSdkEvent): Transcript {
       const id = str(d, "messageId") ?? key, text = str(d, "content", true) ?? "";
       const sources = sourcesOf(d);
       const cited = sources.length ? { sources } : {};
-      if (t.items.some(isAssistant(id))) return { ...t, retrying: undefined, items: update(t.items, isAssistant(id), r => ({ ...r, text: text || r.text, streaming: false, ...cited })) };
+      const when = e.timestamp ? { at: e.timestamp } : {};
+      if (t.items.some(isAssistant(id))) return { ...t, retrying: undefined, items: update(t.items, isAssistant(id), r => ({ ...r, text: text || r.text, streaming: false, ...cited, ...when })) };
       // A message of tool calls only adds nothing.
       if (!text.trim()) return t.retrying ? { ...t, retrying: undefined } : t;
-      return append({ ...t, retrying: undefined }, { kind: "assistant", key, ...at, messageId: id, text, streaming: false, ...cited });
+      return append({ ...t, retrying: undefined }, { kind: "assistant", key, ...at, messageId: id, text, streaming: false, ...cited, ...when });
     }
     case "assistant.reasoning_delta": {
       const id = str(d, "reasoningId"), text = str(d, "deltaContent", true) ?? "";
@@ -644,7 +655,7 @@ function stateOnly(t: Transcript, e: CodeSdkEvent, mine: boolean): Transcript | 
       const path = str(d, "path");
       return path ? { ...t, workspaceFiles: { ...t.workspaceFiles, [path]: str(d, "operation") ?? "update" } } : t;
     }
-    case "session.idle": return mine ? { ...t, busy: false, intent: undefined, retrying: undefined, compacting: false, items: settle(t.items) } : t;
+    case "session.idle": return mine ? { ...t, busy: false, intent: undefined, turnStartedAt: undefined, retrying: undefined, compacting: false, items: settle(t.items) } : t;
     case "session.shutdown": return { ...t, busy: false, retrying: undefined, items: settle(t.items) };
     // A rewind or `history.truncate` (which sends this too: probed on runtime 1.0.97) cut the history. A context
     // truncation (`session.truncation`) cuts only what the model is sent, so it is a note, not a rebuild: as a rebuild in
